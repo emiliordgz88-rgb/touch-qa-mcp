@@ -1,0 +1,30 @@
+{
+  "name": "touch-qa-mcp",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Lightweight MCP server giving AI coding agents mobile touch gestures (pinch, hold, drag, swipe), Chrome + Safari WebKit switching, and motion contact-sheet recordings.",
+  "license": "MIT",
+  "bin": {
+    "touch-qa-mcp": "./src/mcp.mjs"
+  },
+  "scripts": {
+    "start": "node src/mcp.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "mobile-testing",
+    "touch-gestures",
+    "playwright",
+    "webkit",
+    "qa",
+    "ai-agents"
+  ],
+  "optionalDependencies": {
+    "playwright-core": "^1.50.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

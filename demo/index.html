@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>touch-qa-mcp — Gesture Playground</title>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --surface: #131722;
+      --surface-2: #1b2130;
+      --border: #262e42;
+      --text: #edf1f7;
+      --muted: #8b95ab;
+      --amber: #e9a53b;
+      --teal: #2dd4bf;
+      --rose: #f43f5e;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      overscroll-behavior: none;
+    }
+    .app {
+      max-width: 480px; margin: 0 auto; padding: 16px 16px 32px;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: var(--amber); box-shadow: 0 0 12px rgba(233, 165, 59, 0.7);
+    }
+    h1 { font-size: 17px; margin: 0; font-weight: 600; letter-spacing: -0.01em; }
+    .badge {
+      font-size: 11px; padding: 4px 9px; border-radius: 999px;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--muted);
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; padding: 14px;
+    }
+    .card-head {
+      display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;
+    }
+    .card-title { font-size: 13px; font-weight: 600; color: var(--text); }
+    .card-hint { font-size: 11px; color: var(--muted); }
+    .metrics {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px;
+    }
+    .metric {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 8px 10px;
+    }
+    .metric-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .metric-val { font-size: 14px; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .metric-val.active { color: var(--amber); }
+    .canvas-wrap {
+      position: relative; border-radius: 12px; overflow: hidden;
+      border: 1px solid var(--border); background: #090b10; touch-action: none;
+    }
+    canvas { display: block; width: 100%; height: 240px; touch-action: none; }
+    .swipe-shell {
+      position: relative; overflow: hidden; border-radius: 14px;
+      background: rgba(244, 63, 94, 0.14); border: 1px dashed rgba(244, 63, 94, 0.45);
+      min-height: 76px; display: flex; align-items: center; justify-content: center;
+    }
+    .swipe-bg { font-size: 12px; color: #fda4af; font-weight: 500; }
+    .swipe-card {
+      position: absolute; inset: 0; background: var(--surface);
+      border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px;
+      display: flex; align-items: center; justify-content: space-between;
+      touch-action: pan-y; transition: transform 180ms ease-out, opacity 180ms ease-out;
+      cursor: grab;
+    }
+    .swipe-card.dragging { transition: none; }
+    .swipe-card.dismissed { opacity: 0; pointer-events: none; }
+    .swipe-title { font-size: 13px; font-weight: 600; }
+    .swipe-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .pill {
+      font-size: 11px; padding: 4px 10px; border-radius: 999px;
+      background: rgba(45, 212, 191, 0.14); color: var(--teal); font-weight: 600;
+    }
+    .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    label { display: flex; flex-direction: column; gap: 5px; font-size: 11px; color: var(--muted); }
+    input, select {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 12px; font-size: 14px; outline: none;
+    }
+    input:focus, select:focus { border-color: var(--amber); }
+    .actions { display: flex; gap: 10px; }
+    button {
+      flex: 1; border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px 14px; font-size: 13px; font-weight: 600; cursor: pointer;
+      background: var(--surface-2); color: var(--text);
+    }
+    button.primary {
+      background: var(--amber); color: #111318; border-color: var(--amber);
+    }
+    .backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55);
+      opacity: 0; pointer-events: none; transition: opacity 200ms ease;
+      z-index: 20;
+    }
+    .backdrop.open { opacity: 1; pointer-events: auto; }
+    .sheet {
+      position: fixed; left: 0; right: 0; bottom: 0; max-width: 480px; margin: 0 auto;
+      background: var(--surface); border-top: 1px solid var(--border);
+      border-radius: 22px 22px 0 0; padding: 12px 18px 28px;
+      transform: translateY(105%); transition: transform 240ms cubic-bezier(0.2, 0.9, 0.25, 1);
+      z-index: 30; display: none;
+    }
+    .sheet.open { display: block; transform: translateY(0); }
+    .sheet-handle {
+      width: 46px; height: 5px; border-radius: 999px; background: #3b455e;
+      margin: 4px auto 14px; touch-action: none; cursor: ns-resize;
+    }
+    .sheet h2 { font-size: 16px; margin: 0 0 6px; }
+    .sheet p { font-size: 13px; color: var(--muted); margin: 0 0 16px; line-height: 1.45; }
+    .log {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px;
+      color: var(--muted); background: #090b10; border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px; min-height: 52px; white-space: pre-line;
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <div class="brand">
+        <span class="dot"></span>
+        <h1>Touch QA Playground</h1>
+      </div>
+      <span class="badge" id="mode-badge">Mode: Inspect</span>
+    </header>
+
+    <section class="card">
+      <div class="card-head">
+        <span class="card-title">Interactive Telemetry Canvas</span>
+        <span class="card-hint">Pinch · Drag · Long-press</span>
+      </div>
+      <div class="metrics">
+        <div class="metric">
+          <div class="metric-label">Zoom</div>
+          <div class="metric-val" id="m-zoom">1.00x</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Pan</div>
+          <div class="metric-val" id="m-pan">0, 0</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Crosshair</div>
+          <div class="metric-val" id="m-cross">Off</div>
+        </div>
+      </div>
+      <div class="canvas-wrap">
+        <canvas id="canvas" aria-label="Interactive telemetry canvas"></canvas>
+      </div>
+    </section>
+
+    <section class="swipe-shell">
+      <span class="swipe-bg" id="swipe-status">Card dismissed — tap Reset to restore</span>
+      <div class="swipe-card" id="swipe-card" data-qa-target="Swipeable alert card">
+        <div>
+          <div class="swipe-title">Latency Spike Alert</div>
+          <div class="swipe-sub">Swipe left or right to dismiss</div>
+        </div>
+        <span class="pill">p95 42ms</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="controls">
+        <label>
+          Session Note
+          <input id="note-input" type="text" placeholder="Type a note..." value="" />
+        </label>
+        <label>
+          Gesture Mode
+          <select id="mode-select" aria-label="Gesture mode">
+            <option value="inspect">Inspect</option>
+            <option value="zoom">Zoom</option>
+            <option value="stress">Stress</option>
+          </select>
+        </label>
+      </div>
+    </section>
+
+    <div class="actions">
+      <button class="primary" id="open-sheet-btn" type="button">Open Sheet</button>
+      <button id="reset-btn" type="button">Reset</button>
+    </div>
+
+    <div class="log" id="event-log" role="status">Ready. Pinch, drag, hold, or swipe to test gestures.</div>
+  </main>
+
+  <div class="backdrop" id="backdrop"></div>
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Gesture Inspector Sheet">
+    <div class="sheet-handle" id="sheet-handle" data-qa-target="Sheet drag handle"></div>
+    <h2>Gesture Inspector Sheet</h2>
+    <p>Drag the handle down or tap Close to dismiss this mobile bottom sheet.</p>
+    <div class="actions">
+      <button class="primary" id="close-sheet-btn" type="button">Close Sheet</button>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      zoom: 1,
+      panX: 0,
+      panY: 0,
+      crosshair: false,
+      crossX: 0,
+      crossY: 0,
+      sheetOpen: false,
+      cardDismissed: false,
+      note: '',
+      mode: 'Inspect',
+      lastEvent: 'ready',
+    }
+
+    const canvas = document.getElementById('canvas')
+    const ctx = canvas.getContext('2d')
+    const mZoom = document.getElementById('m-zoom')
+    const mPan = document.getElementById('m-pan')
+    const mCross = document.getElementById('m-cross')
+    const logEl = document.getElementById('event-log')
+    const modeBadge = document.getElementById('mode-badge')
+
+    const log = (msg) => {
+      state.lastEvent = msg
+      logEl.textContent = msg
+    }
+
+    // Deterministic telemetry bar & curve dataset for clear visual feedback during zoom/pan.
+    const series = Array.from({ length: 48 }, (_, i) => {
+      const base = 42 + Math.sin(i * 0.42) * 22 + Math.cos(i * 0.17) * 14
+      return Math.round(Math.max(10, Math.min(92, base)))
+    })
+
+    function resizeCanvas() {
+      const rect = canvas.getBoundingClientRect()
+      const dpr = Math.min(window.devicePixelRatio || 1, 2)
+      canvas.width = Math.max(1, Math.round(rect.width * dpr))
+      canvas.height = Math.max(1, Math.round(rect.height * dpr))
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      draw()
+    }
+
+    function draw() {
+      const w = canvas.clientWidth || 360
+      const h = canvas.clientHeight || 240
+      ctx.clearRect(0, 0, w, h)
+
+      // Subtle grid
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)'
+      ctx.lineWidth = 1
+      for (let gx = (state.panX % 40); gx < w; gx += 40) {
+        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke()
+      }
+      for (let gy = (state.panY % 40); gy < h; gy += 40) {
+        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke()
+      }
+
+      // Threshold reference line
+      const refY = h * 0.45 + state.panY * 0.25
+      ctx.strokeStyle = 'rgba(233, 165, 59, 0.7)'
+      ctx.setLineDash([5, 5])
+      ctx.beginPath(); ctx.moveTo(0, refY); ctx.lineTo(w, refY); ctx.stroke()
+      ctx.setLineDash([])
+
+      // Zoomed bars + line curve
+      const step = (w / 18) * state.zoom
+      const startX = 16 + state.panX
+      const pts = []
+      series.forEach((v, idx) => {
+        const x = startX + idx * step
+        const barH = (v / 100) * (h - 36)
+        const y = h - 14 - barH + state.panY * 0.25
+        pts.push([x, y])
+        if (x < -step || x > w + step) return
+        const above = y < refY
+        ctx.fillStyle = above ? 'rgba(45, 212, 191, 0.34)' : 'rgba(244, 63, 94, 0.28)'
+        const bw = Math.max(4, step * 0.56)
+        ctx.fillRect(x - bw / 2, y, bw, h - 14 - y)
+      })
+
+      ctx.strokeStyle = '#edf1f7'
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)))
+      ctx.stroke()
+
+      if (state.crosshair) {
+        ctx.strokeStyle = '#e9a53b'
+        ctx.lineWidth = 1.5
+        ctx.beginPath(); ctx.moveTo(state.crossX, 0); ctx.lineTo(state.crossX, h); ctx.stroke()
+        ctx.beginPath(); ctx.moveTo(0, state.crossY); ctx.lineTo(w, state.crossY); ctx.stroke()
+        ctx.fillStyle = '#e9a53b'
+        ctx.beginPath(); ctx.arc(state.crossX, state.crossY, 5, 0, Math.PI * 2); ctx.fill()
+      }
+
+      mZoom.textContent = state.zoom.toFixed(2) + 'x'
+      mZoom.classList.toggle('active', Math.abs(state.zoom - 1) > 0.05)
+      mPan.textContent = `${Math.round(state.panX)}, ${Math.round(state.panY)}`
+      mCross.textContent = state.crosshair ? `${Math.round(state.crossX)},${Math.round(state.crossY)}` : 'Off'
+      mCross.classList.toggle('active', state.crosshair)
+    }
+
+    // Canvas touch handling: 1-finger drag pan, 2-finger pinch zoom, 450ms hold crosshair.
+    let gesture = null
+    let holdTimer = null
+    const dist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+
+    canvas.addEventListener('touchstart', (e) => {
+      e.preventDefault()
+      clearTimeout(holdTimer)
+      const rect = canvas.getBoundingClientRect()
+      if (e.touches.length === 1) {
+        const t = e.touches[0]
+        const lx = t.clientX - rect.left
+        const ly = t.clientY - rect.top
+        gesture = { type: 'pan', x0: t.clientX, y0: t.clientY, panX0: state.panX, panY0: state.panY, moved: false }
+        holdTimer = setTimeout(() => {
+          if (gesture && !gesture.moved) {
+            state.crosshair = true
+            state.crossX = lx
+            state.crossY = ly
+            log(`Crosshair locked at ${Math.round(lx)}, ${Math.round(ly)}`)
+            draw()
+          }
+        }, 420)
+      } else if (e.touches.length >= 2) {
+        gesture = { type: 'pinch', d0: Math.max(1, dist(e.touches[0], e.touches[1])), zoom0: state.zoom }
+        log('Pinch started')
+      }
+    }, { passive: false })
+
+    canvas.addEventListener('touchmove', (e) => {
+      e.preventDefault()
+      if (!gesture) return
+      if (e.touches.length >= 2) {
+        if (gesture.type !== 'pinch') {
+          gesture = { type: 'pinch', d0: Math.max(1, dist(e.touches[0], e.touches[1])), zoom0: state.zoom }
+        }
+        clearTimeout(holdTimer)
+        const scale = dist(e.touches[0], e.touches[1]) / gesture.d0
+        state.zoom = Math.max(0.5, Math.min(3.5, gesture.zoom0 * scale))
+        log(`Zoom ${state.zoom.toFixed(2)}x`)
+        draw()
+      } else if (gesture.type === 'pan' && e.touches.length === 1) {
+        const dx = e.touches[0].clientX - gesture.x0
+        const dy = e.touches[0].clientY - gesture.y0
+        if (Math.hypot(dx, dy) > 6) {
+          gesture.moved = true
+          clearTimeout(holdTimer)
+        }
+        state.panX = Math.max(-280, Math.min(280, gesture.panX0 + dx))
+        state.panY = Math.max(-100, Math.min(100, gesture.panY0 + dy))
+        log(`Pan ${Math.round(state.panX)}, ${Math.round(state.panY)}`)
+        draw()
+      }
+    }, { passive: false })
+
+    canvas.addEventListener('touchend', (e) => {
+      clearTimeout(holdTimer)
+      if (e.touches.length === 0) gesture = null
+    })
+
+    // Swipe-to-dismiss notification card.
+    const swipeCard = document.getElementById('swipe-card')
+    let swipeStart = null
+    swipeCard.addEventListener('touchstart', (e) => {
+      if (state.cardDismissed) return
+      swipeStart = e.touches[0].clientX
+      swipeCard.classList.add('dragging')
+    }, { passive: true })
+    swipeCard.addEventListener('touchmove', (e) => {
+      if (swipeStart === null) return
+      const dx = e.touches[0].clientX - swipeStart
+      swipeCard.style.transform = `translateX(${dx}px)`
+      swipeCard.style.opacity = String(Math.max(0.15, 1 - Math.abs(dx) / 240))
+    }, { passive: true })
+    swipeCard.addEventListener('touchend', (e) => {
+      if (swipeStart === null) return
+      const dx = (e.changedTouches[0]?.clientX ?? swipeStart) - swipeStart
+      swipeStart = null
+      swipeCard.classList.remove('dragging')
+      if (Math.abs(dx) > 70) {
+        state.cardDismissed = true
+        swipeCard.style.transform = `translateX(${dx > 0 ? 360 : -360}px)`
+        swipeCard.classList.add('dismissed')
+        log('Alert card swiped away')
+      } else {
+        swipeCard.style.transform = 'translateX(0)'
+        swipeCard.style.opacity = '1'
+      }
+    })
+
+    // Bottom sheet open/close + drag-down handle.
+    const sheet = document.getElementById('sheet')
+    const backdrop = document.getElementById('backdrop')
+    const setSheet = (open) => {
+      state.sheetOpen = open
+      sheet.classList.toggle('open', open)
+      backdrop.classList.toggle('open', open)
+      sheet.style.transform = ''
+      log(open ? 'Bottom sheet opened' : 'Bottom sheet closed')
+    }
+    document.getElementById('open-sheet-btn').addEventListener('click', () => setSheet(true))
+    document.getElementById('close-sheet-btn').addEventListener('click', () => setSheet(false))
+    backdrop.addEventListener('click', () => setSheet(false))
+
+    const sheetHandle = document.getElementById('sheet-handle')
+    let sheetY0 = null
+    sheetHandle.addEventListener('touchstart', (e) => { sheetY0 = e.touches[0].clientY }, { passive: true })
+    sheetHandle.addEventListener('touchmove', (e) => {
+      if (sheetY0 === null) return
+      const dy = Math.max(0, e.touches[0].clientY - sheetY0)
+      sheet.style.transform = `translateY(${dy}px)`
+    }, { passive: true })
+    sheetHandle.addEventListener('touchend', (e) => {
+      if (sheetY0 === null) return
+      const dy = (e.changedTouches[0]?.clientY ?? sheetY0) - sheetY0
+      sheetY0 = null
+      if (dy > 55) setSheet(false)
+      else sheet.style.transform = ''
+    })
+
+    // Inputs & Reset.
+    const noteInput = document.getElementById('note-input')
+    const modeSelect = document.getElementById('mode-select')
+    noteInput.addEventListener('input', () => { state.note = noteInput.value; log(`Note: ${state.note}`) })
+    modeSelect.addEventListener('change', () => {
+      state.mode = modeSelect.selectedOptions[0].text
+      modeBadge.textContent = `Mode: ${state.mode}`
+      log(`Mode switched to ${state.mode}`)
+    })
+    document.getElementById('reset-btn').addEventListener('click', () => {
+      state.zoom = 1; state.panX = 0; state.panY = 0; state.crosshair = false
+      state.cardDismissed = false
+      swipeCard.classList.remove('dismissed')
+      swipeCard.style.transform = ''
+      swipeCard.style.opacity = '1'
+      noteInput.value = ''; state.note = ''
+      modeSelect.value = 'inspect'; state.mode = 'Inspect'; modeBadge.textContent = 'Mode: Inspect'
+      setSheet(false)
+      log('Reset to initial state')
+      draw()
+    })
+
+    // Register structured readout with touch-qa-mcp (available whenever loaded inside touch-qa-mcp).
+    window.__touchQARegister?.('playground', () => ({
+      zoom: Number(state.zoom.toFixed(2)),
+      panX: Math.round(state.panX),
+      panY: Math.round(state.panY),
+      crosshair: state.crosshair,
+      sheetOpen: state.sheetOpen,
+      cardDismissed: state.cardDismissed,
+      note: state.note,
+      mode: state.mode,
+    }))
+
+    window.addEventListener('resize', resizeCanvas)
+    resizeCanvas()
+  </script>
+</body>
+</html>

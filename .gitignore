@@ -1,0 +1,5 @@
+node_modules/
+.touch-qa-out/
+*.log
+.DS_Store
+Thumbs.db
