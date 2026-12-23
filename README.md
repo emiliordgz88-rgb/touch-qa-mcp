@@ -1,58 +1,117 @@
-# touch-qa-mcp
+# Let your AI agent test your phone app on Windows, no Mac needed
 
-Check your phone app from Windows or Linux, without a Mac.
+You're building a phone app with an AI agent like Claude Code, Codex or Cursor. You're on Windows, so there's no iPhone simulator, and your agent can't easily see what your app looks like on a phone or whether the swipes work.
+
+This free, open source tool lets it see. Your agent opens your app at three iPhone sizes at once, taps, swipes and pinches it the way a person would, and gets back one picture:
 
 ![The same booking screen on three iPhone sizes, side by side](docs/three-sizes.png)
 
-```bash
-node src/check.mjs http://localhost:3000 "tap Book the ferry" "type Name = Ana Ruiz" "type Seats = 3"
+## Will it help you?
+
+Yes, if your app opens in a web browser while you build it. If your agent gives you a link like `http://localhost:3000`, that's you. It helps most when:
+
+- your app has swipes, drags, pinch to zoom, press and hold, or panels that slide up
+- your agent says something is fixed, and you open it on your phone and it isn't
+- every small change takes ages, because your agent writes a new test script each time it wants to look
+
+It won't help with an app that only runs on the phone itself, such as one written in Swift. It also works on Linux and on a Mac.
+
+## Set it up
+
+You don't have to install it yourself. Copy this and paste it to your agent:
+
+```text
+Set up this tool for me: https://github.com/emiliordgz88-rgb/touch-qa-mcp
+Clone it into a folder outside my project, add it to your MCP servers by following
+its README, and tell me when to restart you.
 ```
 
-That one command made the picture above. It opened the [demo app](demo/index.html) at three iPhone sizes at once, tapped and typed by the words on the screen, waited until everything had loaded, and put the results side by side. It also prints any page errors and the text on the screen.
+You need [Node.js](https://nodejs.org) 22 or newer, [Git](https://git-scm.com) and Chrome (or Edge) on your computer. If one is missing, your agent can tell you.
 
-## The problem it solves
+After the restart, start your app and ask in your own words:
 
-You are building a phone app or a mobile site on a computer that can't run the iOS Simulator. To see a change, your coding agent writes a throwaway browser script, runs it at one screen size, fixes the script, and does it again for the next size.
+```text
+Check my app on iPhone sizes. Swipe a row away, open the menu, and fix anything that looks wrong.
+```
 
-With this, the agent makes one call and gets all the sizes back in one picture. It works with anything that runs in a browser: a mobile site, a PWA, or the web part of a Capacitor or similar app. You can use it as an MCP server (Claude Code, Codex, Cursor and others) or from the command line.
+MCP is the standard way to give an AI agent a new tool. Once it's added, your agent uses it when it needs to look at your app. It runs on your own computer.
 
-## What it is, and what it isn't
+## What it can't do
 
-It drives the Chrome you already have, at phone screen sizes, with real touch input: taps, holds, swipes, drags and two-finger pinches. If you install Playwright's WebKit, it can also open the page in the engine Safari is built on.
+It shows your app in Chrome at iPhone sizes with real touch. It is not a real iPhone: it can't show you the real keyboard, the notch, Safari's own bars, or how fast a phone is. Use it for every change while you build, and check on a real phone before you ship.
 
-It does not replace a real iPhone. It doesn't run native iOS code, and it can't show you the real keyboard, the notch, Safari's own bars, or how fast a phone is. Use it for every change while you build, and check on a real phone before you ship.
+If you install Playwright's WebKit, it can also open your app in the engine Safari is built on.
 
-## Seeing a gesture
+## Swipes and pinches, frame by frame
 
-A still picture can't show whether a swipe or a pinch feels right. `touch_record` films the gestures and returns only the frames where the screen changed, with the fingers drawn in:
+A still picture can't show whether a swipe works. Your agent can record one and get only the moments where the screen changed, with the fingers drawn in:
 
 ![Top row: a stop is swiped out of the list and the map renumbers. Bottom row: two fingers zoom the map](docs/gestures.png)
 
-This is the demo again: `touch_swipe` on "Old lighthouse", then `touch_pinch` on the map, with `touch_record` started before and stopped after (`frames: 8`).
+Both pictures are real output, made on the [demo app](demo/index.html) in this repo.
 
-## Try it
+# Details for your agent, and for developers
 
-You need Node.js 22 or newer, and Chrome, Chromium or Edge.
+## Install
 
 ```bash
 git clone https://github.com/emiliordgz88-rgb/touch-qa-mcp.git
-cd touch-qa-mcp
-npm run demo
 ```
 
-Then, in a second terminal:
+There is no build step and nothing to `npm install`. Then add it to your agent, with the full path to where you cloned it.
+
+### Claude Code
 
 ```bash
-node src/check.mjs http://localhost:3000 "hold Gull Cove" shot "tap Go here first"
+claude mcp add touch-qa -s user -- node /absolute/path/to/touch-qa-mcp/src/mcp.mjs
 ```
 
-There is nothing to install for this. Three extras are optional:
+### OpenAI Codex (`~/.codex/config.toml`)
+
+```toml
+[mcp_servers.touch-qa]
+command = "node"
+args = ["/absolute/path/to/touch-qa-mcp/src/mcp.mjs"]
+
+[mcp_servers.touch-qa.env]
+TOUCH_QA_URL = "http://localhost:3000"
+```
+
+### Cursor, and any other MCP client
+
+```json
+{
+  "mcpServers": {
+    "touch-qa": {
+      "command": "node",
+      "args": ["/absolute/path/to/touch-qa-mcp/src/mcp.mjs"],
+      "env": {
+        "TOUCH_QA_URL": "http://localhost:3000"
+      }
+    }
+  }
+}
+```
+
+Restart the agent afterwards. `TOUCH_QA_URL` is where your app runs; you can leave it out and give the address in each call.
+
+Three extras are optional:
 
 - Recorded gestures as one picture: Python 3 with Pillow (`pip install pillow`)
 - Recorded gestures as an MP4: `ffmpeg`
 - WebKit: `npm install playwright-core && npx playwright-core install webkit`
 
-## Steps
+## Check a page in one call
+
+The `touch_check` tool and this command do the same thing. This one made the first picture, with the demo running (`npm run demo`):
+
+```bash
+node src/check.mjs http://localhost:3000 "tap Book the ferry" "type Name = Ana Ruiz" "type Seats = 3"
+```
+
+It opens the page at every size at once, waits until everything has loaded, does the steps by the words on the screen, and returns one picture, any page errors, and the text on the screen.
+
+### Steps
 
 A check takes any number of steps, in order. A target is the words on it, or a CSS selector.
 
@@ -72,52 +131,7 @@ A check takes any number of steps, in order. A target is the words on it, or a C
 
 If a step can't be done, the check stops there and lists what is on the screen instead. If the page never finishes loading, it says so.
 
-## Connect it to your coding agent
-
-### Claude Code (`.mcp.json` in your project root)
-
-```json
-{
-  "mcpServers": {
-    "touch-qa": {
-      "command": "node",
-      "args": ["/absolute/path/to/touch-qa-mcp/src/mcp.mjs"],
-      "env": {
-        "TOUCH_QA_URL": "http://localhost:3000"
-      }
-    }
-  }
-}
-```
-
-### OpenAI Codex (`~/.codex/config.toml`)
-
-```toml
-[mcp_servers.touch-qa]
-command = "node"
-args = ["/absolute/path/to/touch-qa-mcp/src/mcp.mjs"]
-
-[mcp_servers.touch-qa.env]
-TOUCH_QA_URL = "http://localhost:3000"
-```
-
-### Any other MCP client
-
-```json
-{
-  "mcpServers": {
-    "touch-qa": {
-      "command": "node",
-      "args": ["/absolute/path/to/touch-qa-mcp/src/mcp.mjs"],
-      "env": {
-        "TOUCH_QA_URL": "http://localhost:3000"
-      }
-    }
-  }
-}
-```
-
-### Environment variables
+## Environment variables
 
 | Variable | Default | Description |
 | --- | --- | --- |

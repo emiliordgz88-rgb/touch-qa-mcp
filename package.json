@@ -2,7 +2,7 @@
   "name": "touch-qa-mcp",
   "version": "0.2.0",
   "type": "module",
-  "description": "Check a phone app or mobile site from Windows or Linux, without a Mac: one call opens it at three iPhone sizes in Chrome with real touch and returns one side-by-side picture. MCP server and command line.",
+  "description": "Test your phone app on Windows without a Mac. Free, open source tool for vibe coding: your AI agent (Claude Code, Codex, Cursor) opens your app in Chrome at iPhone sizes and taps, swipes and pinches it for you. MCP server.",
   "license": "MIT",
   "bin": {
     "touch-qa-mcp": "./src/mcp.mjs",
@@ -15,13 +15,21 @@
   },
   "keywords": [
     "mcp",
+    "mcp-server",
     "model-context-protocol",
+    "vibe-coding",
+    "claude-code",
+    "codex",
+    "cursor",
+    "ai-agents",
     "mobile-testing",
+    "mobile-app",
+    "iphone",
+    "windows",
+    "pwa",
     "touch-gestures",
     "playwright",
-    "webkit",
-    "qa",
-    "ai-agents"
+    "webkit"
   ],
   "optionalDependencies": {
     "playwright-core": "^1.50.0"
