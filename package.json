@@ -2,7 +2,7 @@
   "name": "touch-qa-mcp",
   "version": "0.2.0",
   "type": "module",
-  "description": "Test your phone app on Windows without a Mac. Free, open source tool for vibe coding: your AI agent (Claude Code, Codex, Cursor) opens your app in Chrome at iPhone sizes and taps, swipes and pinches it for you. MCP server.",
+  "description": "Mobile UI and gesture testing for AI coding agents on Windows, no Mac required. Open source MCP server: Claude Code, Codex or Cursor can test your phone app at three iPhone sizes in one call, with real taps, swipes, drags and pinches.",
   "license": "MIT",
   "bin": {
     "touch-qa-mcp": "./src/mcp.mjs",

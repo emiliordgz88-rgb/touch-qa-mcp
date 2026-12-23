@@ -1,56 +1,48 @@
-# Let your AI agent test your phone app on Windows, no Mac needed
+# touch-qa-mcp - Mobile UI and gesture testing for AI coding agents on Windows, no Mac required
 
-You're building a phone app with an AI agent like Claude Code, Codex or Cursor. You're on Windows, so there's no iPhone simulator, and your agent can't easily see what your app looks like on a phone or whether the swipes work.
-
-This free, open source tool lets it see. Your agent opens your app at three iPhone sizes at once, taps, swipes and pinches it the way a person would, and gets back one picture:
+An open source MCP server that lets Claude Code, Codex, Cursor or any other MCP client test a phone app while building it. One call opens the app at three iPhone sizes in parallel, runs real taps, swipes, drags and pinches, and returns a side-by-side screenshot, page errors and the text on screen.
 
 ![The same booking screen on three iPhone sizes, side by side](docs/three-sizes.png)
 
-## Will it help you?
+## Why use it
 
-Yes, if your app opens in a web browser while you build it. If your agent gives you a link like `http://localhost:3000`, that's you. It helps most when:
+There is no iOS Simulator on Windows, so agents fall back on writing a throwaway browser script for every check, one screen size at a time. That is slow, and most of those scripts never test a swipe or a pinch. This replaces them with one tool call.
 
-- your app has swipes, drags, pinch to zoom, press and hold, or panels that slide up
-- your agent says something is fixed, and you open it on your phone and it isn't
-- every small change takes ages, because your agent writes a new test script each time it wants to look
+- **Every size at once.** Layout problems on the smaller phones show up in the same picture.
+- **Real multi-touch.** Swipe to delete, drag to reorder, long press, pinch to zoom and bottom sheets are driven with native touch events in Chrome.
+- **Targets by label.** Steps read like `tap Sign in` or `type Email = a@b.co`, so there are no selectors to maintain.
+- **Motion you can inspect.** Record a gesture and get only the frames where the screen changed.
 
-It won't help with an app that only runs on the phone itself, such as one written in Swift. It also works on Linux and on a Mac.
+It works with anything that runs in a browser during development: web apps, PWAs, and the web layer of Capacitor or similar apps. Native Swift or Kotlin screens are out of scope. It also runs on Linux and macOS.
 
-## Set it up
+## Setup
 
-You don't have to install it yourself. Copy this and paste it to your agent:
-
-```text
-Set up this tool for me: https://github.com/emiliordgz88-rgb/touch-qa-mcp
-Clone it into a folder outside my project, add it to your MCP servers by following
-its README, and tell me when to restart you.
-```
-
-You need [Node.js](https://nodejs.org) 22 or newer, [Git](https://git-scm.com) and Chrome (or Edge) on your computer. If one is missing, your agent can tell you.
-
-After the restart, start your app and ask in your own words:
+Paste this to your agent:
 
 ```text
-Check my app on iPhone sizes. Swipe a row away, open the menu, and fix anything that looks wrong.
+Set up https://github.com/emiliordgz88-rgb/touch-qa-mcp as an MCP server.
+Clone it outside this project, follow the README, and tell me when to restart you.
 ```
 
-MCP is the standard way to give an AI agent a new tool. Once it's added, your agent uses it when it needs to look at your app. It runs on your own computer.
+Or [install it yourself](#install). It needs [Node.js](https://nodejs.org) 22+, [Git](https://git-scm.com), and Chrome or Edge.
 
-## What it can't do
+After the restart, with your dev server running, ask for a check:
 
-It shows your app in Chrome at iPhone sizes with real touch. It is not a real iPhone: it can't show you the real keyboard, the notch, Safari's own bars, or how fast a phone is. Use it for every change while you build, and check on a real phone before you ship.
+```text
+Check the inbox at all three iPhone sizes. Swipe a message away, open the menu, and fix any layout or gesture bugs.
+```
 
-If you install Playwright's WebKit, it can also open your app in the engine Safari is built on.
+## Gesture recording
 
-## Swipes and pinches, frame by frame
-
-A still picture can't show whether a swipe works. Your agent can record one and get only the moments where the screen changed, with the fingers drawn in:
+The top row is a swipe to delete, the bottom row a two-finger zoom, with the touch points drawn in:
 
 ![Top row: a stop is swiped out of the list and the map renumbers. Bottom row: two fingers zoom the map](docs/gestures.png)
 
-Both pictures are real output, made on the [demo app](demo/index.html) in this repo.
+Both pictures on this page are real output, made on the [demo app](demo/index.html) in this repo.
 
-# Details for your agent, and for developers
+## Limits
+
+This is Chrome at iPhone sizes, not an iPhone. It won't show the on-screen keyboard, the notch, Safari's own bars or real device performance. An optional Playwright WebKit mode opens the app in the engine Safari is built on. Test on a real phone before you ship.
 
 ## Install
 
