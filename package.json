@@ -2,7 +2,7 @@
   "name": "touch-qa-mcp",
   "version": "0.2.0",
   "type": "module",
-  "description": "Lightweight MCP server giving AI coding agents mobile touch gestures (pinch, hold, drag, swipe), Chrome + Safari WebKit switching, and motion contact-sheet recordings.",
+  "description": "Check a phone app or mobile site from Windows or Linux, without a Mac: one call opens it at three iPhone sizes in Chrome with real touch and returns one side-by-side picture. MCP server and command line.",
   "license": "MIT",
   "bin": {
     "touch-qa-mcp": "./src/mcp.mjs",
@@ -10,6 +10,7 @@
   },
   "scripts": {
     "start": "node src/mcp.mjs",
+    "demo": "node demo/serve.mjs",
     "test": "node --test test/*.test.mjs"
   },
   "keywords": [

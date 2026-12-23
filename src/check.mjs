@@ -2,7 +2,7 @@
 // One call for what an agent would otherwise write a browser script for: open a page at every phone size at once, get to
 // the state by the words on the buttons, and come back with one side-by-side picture, page errors, and the text.
 //
-//   node src/check.mjs http://localhost:3000 "tap Sign in" "type Email = a@b.co" shot "pinch #canvas spread"
+//   node src/check.mjs http://localhost:3000 "tap Sign in" "type Email = a@b.co" shot "pinch #map spread"
 //   touch_check { url: "/", steps: ["tap Sign in"] }                 (the same thing for an MCP client)
 //
 // Steps: tap <target> | hold <target> [ms] | type <target> = <text> | scroll down|up | swipe <target> left|right|up|down
@@ -24,11 +24,11 @@ export function parseStep(line) {
   let m
   switch (verb?.toLowerCase()) {
     case 'tap': return rest ? ['tap', rest] : bad('tap Sign in')
-    case 'hold': m = /^(.+?)(?:\s+(\d+))?$/.exec(rest); return m ? ['hold', m[1], m[2] ?? '700'] : bad('hold #canvas 700')
+    case 'hold': m = /^(.+?)(?:\s+(\d+))?$/.exec(rest); return m ? ['hold', m[1], m[2] ?? '700'] : bad('hold Photo 700')
     case 'type': m = /^(.+?)\s*=\s*(.*)$/.exec(rest); return m ? ['type', m[1], m[2]] : bad('type Email = a@b.co')
     case 'scroll': return /^(down|up)?$/.test(rest) ? ['scroll', rest || 'down'] : bad('scroll down')
-    case 'swipe': m = /^(.+?)\s+(left|right|up|down)(?:\s+(\d+))?$/.exec(rest); return m ? ['swipe', m[1], m[2], ...(m[3] ? [m[3]] : [])] : bad('swipe #canvas left')
-    case 'pinch': m = /^(.+?)\s+(spread|squeeze)$/.exec(rest); return m ? ['pinch', m[1], m[2]] : bad('pinch #canvas spread')
+    case 'swipe': m = /^(.+?)\s+(left|right|up|down)(?:\s+(\d+))?$/.exec(rest); return m ? ['swipe', m[1], m[2], ...(m[3] ? [m[3]] : [])] : bad('swipe Inbox left')
+    case 'pinch': m = /^(.+?)\s+(spread|squeeze)$/.exec(rest); return m ? ['pinch', m[1], m[2]] : bad('pinch #map spread')
     case 'drag': m = /^(.+?)\s+to\s+(.+)$/.exec(rest); return m ? ['drag', m[1], m[2]] : bad('drag #handle to 200,300')
     case 'go': return rest ? ['goto', rest] : bad('go /settings')
     case 'wait': return /^\d+$/.test(rest) ? ['wait', rest] : bad('wait 500')
@@ -42,11 +42,11 @@ const lines = (text) => text.split('\n---\n')[0].split('\n').map((l) => l.replac
 
 /** Side by side, one CSS pixel to one, so 12 px text still reads. Drawn by the browser already open: no image library. */
 async function sideBySide(pics, file) {
-  const w = pics.reduce((n, p) => n + p.w + 12, 12), h = Math.max(...pics.map((p) => p.h)) + 36
+  const w = pics.reduce((n, p) => n + p.w + 16, 16), h = Math.max(...pics.map((p) => p.h)) + 56
   const d = await chrome('sheet', [Math.max(800, w), h], { host: await sharedChrome() })
   try {
-    await d.eval(`(async () => { document.body.style.cssText = 'margin:0;background:#3a3d42;color:#fff;font:14px sans-serif;display:flex;gap:12px;padding:0 12px'
-      document.body.innerHTML = ${JSON.stringify(pics.map((p) => `<div><div style="height:28px;line-height:28px">${p.size} ${p.w}</div><img width="${p.w}" height="${p.h}" src="data:image/png;base64,${p.png.toString('base64')}"></div>`).join(''))}
+    await d.eval(`(async () => { document.body.style.cssText = 'margin:0;background:#c9ced4;color:#1c2126;font:600 15px system-ui,sans-serif;display:flex;gap:16px;padding:0 16px'
+      document.body.innerHTML = ${JSON.stringify(pics.map((p) => `<div><div style="height:40px;line-height:40px">${p.size}, ${p.w} x ${p.h}</div><img width="${p.w}" height="${p.h}" src="data:image/png;base64,${p.png.toString('base64')}"></div>`).join(''))}
       await Promise.all([...document.images].map((i) => i.decode())) })()`)
     writeFileSync(file, await d.shot())
   } finally { await d.kill() }

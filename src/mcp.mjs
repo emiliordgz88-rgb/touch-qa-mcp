@@ -7,7 +7,7 @@ import { handle, closeAll, readImage } from './engine.mjs'
 
 const S = (description) => ({ type: 'string', description })
 const N = (description) => ({ type: 'number', description })
-const TARGET = S('Element target: the words on it (e.g. "Sign in"), item number from touch_look (e.g. "3"), CSS selector (e.g. "#canvas"), "screen", or "x,y" CSS pixels.')
+const TARGET = S('Element target: the words on it (e.g. "Sign in"), item number from touch_look (e.g. "3"), CSS selector (e.g. "#map"), "screen", or "x,y" CSS pixels.')
 const RUN = S('Browser session ID (default "main"). Use distinct names to run Chrome and Safari side by side.')
 
 export const TOOLS = {
@@ -15,7 +15,7 @@ export const TOOLS = {
     'START HERE. Look at a page in one call: opens it at three iPhone sizes at once, gets to the state you want by the words on the buttons, waits until it has loaded, and returns one side-by-side picture, page errors, and the text. Use this instead of writing a browser script; use the other tools to feel out one gesture at a time.',
     {
       url: S('Full URL or relative path (defaults to TOUCH_QA_URL or http://localhost:3000).'),
-      steps: { type: 'array', items: { type: 'string' }, description: 'In order, one action each: "tap Sign in", "type Email = a@b.co", "scroll down", "swipe #canvas left", "pinch #canvas spread", "hold Photo 700", "drag #handle to 200,300", "back", "go /settings", "wait 500", "shot" (one more picture here), "js <expression>" (its value at each size).' },
+      steps: { type: 'array', items: { type: 'string' }, description: 'In order, one action each: "tap Sign in", "type Email = a@b.co", "scroll down", "swipe Inbox left", "pinch #map spread", "hold Photo 700", "drag #handle to 200,300", "back", "go /settings", "wait 500", "shot" (one more picture here), "js <expression>" (its value at each size).' },
       sizes: { type: 'array', items: { type: 'string', enum: ['pro-max', 'iphone', 'mini', 'desktop', 'wide'] }, description: 'Default: the three phones.' },
       engine: { type: 'string', enum: ['chrome', 'safari'] },
     },
@@ -41,7 +41,7 @@ export const TOOLS = {
   touch_pinch: ['Two-finger pinch gesture on a target: spread (zoom in) or squeeze (zoom out).', { target: TARGET, how: { type: 'string', enum: ['spread', 'squeeze'] }, px: N('Wide finger span in CSS px (default ~70% of target up to 240).'), run: RUN }, ['target', 'how'], (a) => ['pinch', a.target, a.how, ...(a.px ? [a.px] : [])]],
   touch_type: ['Type into an input/textarea (replacing existing text) or pick a <select> option by label.', { target: TARGET, text: S('Text to enter or dropdown option label.'), run: RUN }, ['target', 'text'], (a) => ['type', a.target, a.text]],
   touch_scroll: ['Scroll the page (finger swipe on mobile presets, mouse wheel on desktop presets).', { direction: { type: 'string', enum: ['down', 'up'] }, target: TARGET, run: RUN }, ['direction'], (a) => ['scroll', a.direction, ...(a.target ? [a.target] : [])]],
-  touch_record: ['Record motion in Chrome: call with action="start", run gestures, then action="stop" to receive a changed-frame contact sheet PNG (and MP4 if ffmpeg is installed).', { action: { type: 'string', enum: ['start', 'stop'] }, run: RUN }, ['action'], (a) => ['record', a.action]],
+  touch_record: ['Record motion in Chrome: call with action="start", run gestures, then action="stop" to receive a changed-frame contact sheet PNG (and MP4 if ffmpeg is installed).', { action: { type: 'string', enum: ['start', 'stop'] }, frames: N('With "stop": the most frames on the sheet (default 24). 12 or fewer are drawn larger.'), run: RUN }, ['action'], (a) => ['record', a.action, ...(a.frames ? [a.frames] : [])]],
   touch_state: ['Read DOM overlay state (dialogs, menus, toasts, running CSS animations, scrollY) plus any app-registered window.__touchQARegister readouts.', { run: RUN }, [], () => ['state']],
   touch_nav: ['Navigate to a URL/path, or perform "back", "reload", "enter", or "wait".', { to: S('URL/path, or "back", "reload", "enter", "wait".'), ms: N('Wait duration in ms when to="wait" (default 1000).'), run: RUN }, ['to'], (a) => (['back', 'reload', 'enter'].includes(a.to) ? [a.to] : a.to === 'wait' ? ['wait', a.ms ?? 1000] : ['goto', a.to])],
   touch_close: ['Close the browser session cleanly.', { run: RUN }, [], () => ['close']],

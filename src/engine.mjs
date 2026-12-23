@@ -54,8 +54,8 @@ const stamp = (run, what) => {
 // - "screen": center of the viewport
 // - "x,y": CSS pixel coordinates
 // - integer string ("1", "2"): [data-qa="N"] item from the latest look
-// - words ("Open Sheet"): the element that says so, as a person would find it
-// - CSS selector ("#canvas", ".sheet"): first matching element in the DOM
+// - words ("Sign in"): the element that says so, as a person would find it
+// - CSS selector ("#map", ".sheet"): first matching element in the DOM
 async function resolveTarget(run, target = 'screen') {
   const [W, H] = run.size
   if (!target || target === 'screen') return { x: W / 2, y: H / 2, w: W, h: H }
@@ -135,10 +135,10 @@ async function runGesture(run, what, act) {
   return look(run, what, summarizeStateDiff(before, after))
 }
 
-function tryPythonContactSheet(dir) {
+function tryPythonContactSheet(dir, frames) {
   const py = process.env.PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3')
   try {
-    const msg = execFileSync(py, ['-I', path.join(HERE, 'sheet.py'), dir], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+    const msg = execFileSync(py, ['-I', path.join(HERE, 'sheet.py'), dir, String(frames)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
     return { msg, image: path.join(dir, 'sheet1.png') }
   } catch {
     return { msg: 'Contact sheet skipped (install Python + Pillow to stitch changed frames into sheet1.png).', image: null }
@@ -167,7 +167,7 @@ function tryFfmpegMp4(dir, list, nameFn) {
   }
 }
 
-async function stopRecording(run) {
+async function stopRecording(run, frames = 24) {
   const list = await run.d.record(false)
   run.rec = false
   if (list.length < 2) return { text: 'Recording stopped, but fewer than 2 frames were painted.' }
@@ -180,7 +180,7 @@ async function stopRecording(run) {
   const events = run.events.splice(0).map((e) => ({ ms: Math.round((e.t - t0) * 1000), what: e.what }))
   writeFileSync(path.join(dir, 'events.json'), JSON.stringify(events, null, 2))
 
-  const { msg: sheetMsg, image: sheetImg } = tryPythonContactSheet(dir)
+  const { msg: sheetMsg, image: sheetImg } = tryPythonContactSheet(dir, frames)
   const mp4 = tryFfmpegMp4(dir, list, nameFn)
   const secs = (list[list.length - 1].t - t0).toFixed(1)
   return {
@@ -304,7 +304,7 @@ export async function handle(runName, cmd, args = []) {
       await d.record(true)
       return { text: 'Recording started. Perform gestures, then call touch_record(action="stop") for the motion contact sheet.' }
     }
-    return stopRecording(run)
+    return stopRecording(run, args[1])
   }
   if (cmd === 'back') { stamp(run, 'back'); await d.eval('history.back()'); await settle(run); return look(run, 'back') }
   if (cmd === 'reload') { stamp(run, 'reload'); await d.reload(); await settle(run); return look(run, 'reload') }

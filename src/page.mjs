@@ -56,8 +56,8 @@ export const BOOT = String.raw`(() => {
         d = document.createElement('div')
         Object.assign(d.style, {
           position: 'absolute', width: '38px', height: '38px', margin: '-19px 0 0 -19px',
-          borderRadius: '50%', background: 'rgba(233,165,59,0.34)',
-          border: '2px solid rgba(255,255,255,0.78)', transition: 'opacity 140ms',
+          borderRadius: '50%', background: 'rgba(28,33,38,0.38)',
+          border: '3px solid #fff', boxShadow: '0 0 0 1.5px rgba(28,33,38,0.55)', transition: 'opacity 140ms',
         })
         layer.appendChild(d)
         dots.set(id, d)
@@ -69,7 +69,7 @@ export const BOOT = String.raw`(() => {
       Object.assign(t.style, {
         position: 'absolute', left: x + 'px', top: y + 'px',
         width: '10px', height: '10px', margin: '-5px 0 0 -5px',
-        borderRadius: '50%', background: 'rgba(255,255,255,0.45)', transition: 'opacity 450ms',
+        borderRadius: '50%', background: 'rgba(28,33,38,0.38)', boxShadow: '0 0 0 1.5px rgba(255,255,255,0.7)', transition: 'opacity 450ms',
       })
       layer.appendChild(t)
       setTimeout(() => { t.style.opacity = '0' }, 30)
@@ -131,15 +131,17 @@ export const FIND = String.raw`((want) => {
   let el = hits[0]?.e
   if (!el) el = [...document.querySelectorAll('body *')].find((e) => !e.children.length && low(e.textContent) === w && shown(e))
   if (!el) return { none: [...new Set(all.filter((e) => !inView(e)).map((e) => names(e)[0]).filter(Boolean).map((n) => n.slice(0, 40)))].slice(0, 30) }
+  if (el.control && shown(el.control)) el = el.control // a label's words mean its field
   if (inView(el)) el.scrollIntoView({ block: 'center', inline: 'center' })
   let b = el.getBoundingClientRect()
   const at = () => document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)
   let top = at()
-  if (top && !el.contains(top) && !top.contains(el)) { el.scrollIntoView({ block: 'center', inline: 'center' }); b = el.getBoundingClientRect(); top = at() }
+  const hidden = () => !top || (!el.contains(top) && !top.contains(el)) // no top: its middle is off the screen
+  if (hidden()) { el.scrollIntoView({ block: 'center', inline: 'center' }); b = el.getBoundingClientRect(); top = at() }
   const same = hits.filter((x) => x.r === hits[0]?.r && names(x.e)[0] === names(el)[0]).length
   window.__qaAt = el
   return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height, tag: el.tagName, same,
-    covered: top && !el.contains(top) && !top.contains(el) ? norm(top.getAttribute('aria-label') || top.innerText || top.tagName).slice(0, 40) : '' }
+    covered: !hidden() ? '' : top ? norm(top.getAttribute('aria-label') || top.innerText || top.tagName).slice(0, 40) : 'the edge of the screen' }
 })`
 
 export const LOOK = String.raw`(() => {

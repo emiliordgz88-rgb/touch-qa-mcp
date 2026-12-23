@@ -1,60 +1,78 @@
 # touch-qa-mcp
 
-A lightweight, zero-dependency **Model Context Protocol (MCP)** server that gives AI coding agents real **multi-touch mobile gestures**, **changed-frame motion contact sheets**, and **Chrome + WebKit (Safari) switching** — from Windows, macOS, or Linux, with no Xcode simulator or physical phone required.
+Check your phone app from Windows or Linux, without a Mac.
 
-![Motion contact sheet captured by touch-qa-mcp showing two-finger pinch spread, single-finger drag pan, swipe-to-dismiss, and bottom-sheet tap](docs/demo-contact-sheet.png)
+![The same booking screen on three iPhone sizes, side by side](docs/three-sizes.png)
 
-*Real output from `touch_record` on [`demo/index.html`](demo/index.html): two-finger pinch spread (`1.00x → 2.50x`), single-finger canvas drag (`0 → 140 px`), swipe-to-dismiss alert card, and opening a mobile bottom sheet — stitched into one changed-frame contact sheet with visible finger overlays and motion trails.*
+```bash
+node src/check.mjs http://localhost:3000 "tap Book the ferry" "type Name = Ana Ruiz" "type Seats = 3"
+```
 
----
+That one command made the picture above. It opened the [demo app](demo/index.html) at three iPhone sizes at once, tapped and typed by the words on the screen, waited until everything had loaded, and put the results side by side. It also prints any page errors and the text on the screen.
 
-## Why This Exists
+## The problem it solves
 
-- **Desktop browser MCPs** (like `@playwright/mcp` or Chrome DevTools MCP) are great for desktop clicks, forms, and accessibility trees, but don't expose native two-finger pinch gestures, eased touch paths, finger overlays, or motion contact sheets for vision models.
-- **Native mobile harnesses** (like Maestro or `mobile-mcp`) drive real phones or simulators, which requires macOS + Xcode or physical devices.
-- **`touch-qa-mcp`** sits cleanly in the middle for **gesture-heavy mobile web, PWA, and Capacitor apps**:
-  1. **Native multi-touch over raw CDP** — dispatches real `Input.dispatchTouchEvent` paths at ~60 Hz with ease-out deceleration (`tap`, `hold`, `drag`, `swipe`, `pinch spread/squeeze`).
-  2. **Vision-first feedback** — renders translucent finger dots and fading motion trails during touch events, plus numbered interactive element maps (`[1] button: Open Sheet`) on every step.
-  3. **Motion contact sheets (`touch_record`)** — records Chrome screencast frames during a gesture sequence and stitches only the frames where pixels actually changed into a single timestamped grid PNG (plus MP4 if `ffmpeg` is available), letting a vision LLM audit animations and gesture responsiveness in a single image call.
-  4. **Chrome + Safari WebKit switching** — run default headless Chrome for native multi-touch and recording, or pass `engine: "safari"` (via optional `playwright-core` WebKit) to catch WebKit-only sticky bar, font, and safe-area bugs.
-  5. **Automatic state diffs** — every gesture snapshots before/after DOM state (open dialogs, menus, toasts, running CSS animations, scroll offset) plus any custom state your app registers via `window.__touchQARegister`.
+You are building a phone app or a mobile site on a computer that can't run the iOS Simulator. To see a change, your coding agent writes a throwaway browser script, runs it at one screen size, fixes the script, and does it again for the next size.
 
----
+With this, the agent makes one call and gets all the sizes back in one picture. It works with anything that runs in a browser: a mobile site, a PWA, or the web part of a Capacitor or similar app. You can use it as an MCP server (Claude Code, Codex, Cursor and others) or from the command line.
 
-## Requirements
+## What it is, and what it isn't
 
-- **Node.js 22+** (uses built-in `WebSocket` and `fetch`; zero runtime npm dependencies for Chrome mode)
-- **Chrome, Chromium, or Microsoft Edge** installed locally (auto-discovered on Windows, macOS, and Linux; override with `CHROME_PATH`)
-- **Optional add-ons:**
-  - **Motion contact sheets:** Python 3 + Pillow (`pip install pillow`)
-  - **MP4 clips:** `ffmpeg` on `PATH` (or `FFMPEG` env var)
-  - **Safari WebKit engine:** `npm install playwright-core && npx playwright-core install webkit`
+It drives the Chrome you already have, at phone screen sizes, with real touch input: taps, holds, swipes, drags and two-finger pinches. If you install Playwright's WebKit, it can also open the page in the engine Safari is built on.
 
----
+It does not replace a real iPhone. It doesn't run native iOS code, and it can't show you the real keyboard, the notch, Safari's own bars, or how fast a phone is. Use it for every change while you build, and check on a real phone before you ship.
 
-## Quick Start
+## Seeing a gesture
+
+A still picture can't show whether a swipe or a pinch feels right. `touch_record` films the gestures and returns only the frames where the screen changed, with the fingers drawn in:
+
+![Top row: a stop is swiped out of the list and the map renumbers. Bottom row: two fingers zoom the map](docs/gestures.png)
+
+This is the demo again: `touch_swipe` on "Old lighthouse", then `touch_pinch` on the map, with `touch_record` started before and stopped after (`frames: 8`).
+
+## Try it
+
+You need Node.js 22 or newer, and Chrome, Chromium or Edge.
 
 ```bash
 git clone https://github.com/emiliordgz88-rgb/touch-qa-mcp.git
 cd touch-qa-mcp
-npm test
+npm run demo
 ```
 
-`npm test` boots a local HTTP server serving [`demo/index.html`](demo/index.html), verifies the stdio MCP JSON-RPC handshake, drives live headless Chrome through `hold`, `pinch`, `drag`, `swipe`, `tap`, `type`, and `record`, and checks that the contact sheet is stitched cleanly.
-
----
-
-## One Call Instead of a Browser Script
+Then, in a second terminal:
 
 ```bash
-node src/check.mjs http://localhost:3000 "tap Sign in" "type Email = a@b.co" shot "pinch #canvas spread"
+node src/check.mjs http://localhost:3000 "hold Gull Cove" shot "tap Go here first"
 ```
 
-`touch_check` is the same thing as an MCP tool. It opens the page at three iPhone sizes in parallel, waits until the page has loaded and holds still, and returns one side-by-side picture (plus one for every `shot`), page errors, and the text on screen. A step that can't be done says what is on the screen instead. The other tools are for feeling out one gesture at a time.
+There is nothing to install for this. Three extras are optional:
 
----
+- Recorded gestures as one picture: Python 3 with Pillow (`pip install pillow`)
+- Recorded gestures as an MP4: `ffmpeg`
+- WebKit: `npm install playwright-core && npx playwright-core install webkit`
 
-## Connecting to an AI Coding Client
+## Steps
+
+A check takes any number of steps, in order. A target is the words on it, or a CSS selector.
+
+| Step | Example |
+| --- | --- |
+| Tap | `tap Sign in` |
+| Type, or pick from a dropdown | `type Email = a@b.co` |
+| Press and hold | `hold Photo 700` |
+| Swipe | `swipe Inbox left` |
+| Pinch | `pinch #map spread` or `pinch #map squeeze` |
+| Drag | `drag #handle to 200,300` |
+| Scroll | `scroll down` or `scroll up` |
+| Move around | `go /settings`, `back`, `reload`, `enter` |
+| Wait | `wait 500` |
+| Take one more picture here | `shot` |
+| Read a value at each size | `js document.title` |
+
+If a step can't be done, the check stops there and lists what is on the screen instead. If the page never finishes loading, it says so.
+
+## Connect it to your coding agent
 
 ### Claude Code (`.mcp.json` in your project root)
 
@@ -83,7 +101,7 @@ args = ["/absolute/path/to/touch-qa-mcp/src/mcp.mjs"]
 TOUCH_QA_URL = "http://localhost:3000"
 ```
 
-### Antigravity / Standard Stdio MCP (`mcp_config.json`)
+### Any other MCP client
 
 ```json
 {
@@ -99,7 +117,7 @@ TOUCH_QA_URL = "http://localhost:3000"
 }
 ```
 
-### Environment Variables
+### Environment variables
 
 | Variable | Default | Description |
 | --- | --- | --- |
@@ -109,13 +127,11 @@ TOUCH_QA_URL = "http://localhost:3000"
 | `PYTHON` | `python` (Win) / `python3` | Python executable used for `src/sheet.py` |
 | `FFMPEG` | `ffmpeg` | Optional `ffmpeg` executable for MP4 recording export |
 
----
-
-## MCP Tools (14)
+## Tools
 
 | Tool | Purpose |
 | --- | --- |
-| `touch_check` | **Start here.** Opens a page at three iPhone sizes at once, runs steps by the words on the buttons, and returns one side-by-side picture, page errors, and the text. |
+| `touch_check` | Start here. Opens a page at three iPhone sizes at once, runs steps by the words on the buttons, and returns one side-by-side picture, page errors, and the text. |
 | `touch_open` | Open a URL in `chrome` (default) or `safari` at a preset viewport (`pro-max`, `iphone`, `mini`, `desktop`, `wide`). |
 | `touch_look` | Capture a screenshot and return the numbered interactive element map (`[1]`, `[2]`, …). |
 | `touch_tap` | Single-finger tap (or mouse click on desktop presets). |
@@ -125,24 +141,24 @@ TOUCH_QA_URL = "http://localhost:3000"
 | `touch_pinch` | Two-finger pinch (`spread` to zoom in, `squeeze` to zoom out) on a target. |
 | `touch_type` | Replace input/textarea text or select a `<select>` option by visible label. |
 | `touch_scroll` | Scroll `down` or `up` (finger drag on mobile presets, mouse wheel on desktop). |
-| `touch_record` | `action: "start"` then `"stop"` in Chrome to capture a changed-frame contact sheet PNG (and MP4 if `ffmpeg` is present). |
+| `touch_record` | `action: "start"` then `"stop"` in Chrome to get the frames where the screen changed as one picture (and an MP4 if `ffmpeg` is present). `frames` sets how many; 12 or fewer are drawn larger. |
 | `touch_state` | Read open dialogs, menus, toasts, running CSS animations, scroll offset, and custom app readouts. |
 | `touch_nav` | Navigate to a URL/path, or run `"back"`, `"reload"`, `"enter"`, or `"wait"`. |
 | `touch_close` | Shut down the browser session and clean up its temporary profile. |
 
-### Target Addressing
+### Targets
 
-Every gesture tool accepts any of four target forms:
+Every gesture tool accepts any of these:
 
-- **Words** on the element, as a person would find it: `"Open Sheet"`
-- **Item number** from the latest `touch_look` output: `"3"`
-- **CSS selector**: `"#canvas"`, `".bottom-sheet"`
-- **Viewport center**: `"screen"`
-- **CSS pixel coordinates**: `"180,320"`
+- The words on it: `"Sign in"`
+- The item number from the latest `touch_look` output: `"3"`
+- A CSS selector: `"#map"`, `".bottom-sheet"`
+- The middle of the screen: `"screen"`
+- A point in CSS pixels: `"180,320"`
 
-### Viewport Presets
+### Sizes
 
-| Preset | Viewport (CSS px) | Input Mode |
+| Size | CSS pixels | Input |
 | --- | --- | --- |
 | `pro-max` *(default)* | `440 × 956` | Mobile touch (`2x` DPR, iPhone UA) |
 | `iphone` | `390 × 844` | Mobile touch (`2x` DPR, iPhone UA) |
@@ -150,43 +166,30 @@ Every gesture tool accepts any of four target forms:
 | `desktop` | `1536 × 864` | Desktop mouse + wheel (`1x` DPR) |
 | `wide` | `1706 × 960` | Desktop mouse + wheel (`1x` DPR) |
 
----
+## Optional: let your app say what changed
 
-## Optional: Exposing App State Readouts
-
-If you want `touch_state` (and automatic gesture diffs) to report internal state from your app — like chart zoom level, active tab, or modal state — register a small callback anywhere in your frontend code:
+After each gesture the tool reports what changed on the page: open dialogs, menus, messages, scroll position. If you want it to report something only your app knows, register it anywhere in your frontend code:
 
 ```js
-window.__touchQARegister?.('chart', () => ({
-  zoom: chart.getZoom(),
-  panX: chart.getPanX(),
-  crosshairActive: chart.isCrosshairVisible(),
+window.__touchQARegister?.('map', () => ({
+  zoom: map.getZoom(),
+  selected: map.selectedPlace?.name ?? null,
 }))
 ```
 
-When the app runs outside `touch-qa-mcp`, optional chaining (`?.`) makes this a no-op with zero runtime cost.
+Outside the tool this line does nothing.
 
----
-
-## Architecture
-
-Everything lives in six focused files:
+## Files
 
 ```text
-touch-qa-mcp/
-├── src/
-│   ├── mcp.mjs        # Stdio JSON-RPC 2.0 MCP server (14 tools)
-│   ├── check.mjs      # The one-call check: every phone size at once, one side-by-side picture
-│   ├── engine.mjs     # Gesture path math, target resolution, state diffs, recording orchestration
-│   ├── drivers.mjs    # Raw CDP Chrome driver (zero deps) + optional Playwright WebKit driver
-│   ├── page.mjs       # Page-injected finger overlay, numbered element mapper, DOM state reader
-│   └── sheet.py       # Changed-frame contact-sheet stitcher (Python Pillow)
-├── demo/
-│   └── index.html     # Self-contained dark-mode gesture playground (pinch, drag, hold, swipe, sheet)
-├── docs/
-│   └── demo-contact-sheet.png
-└── test/
-    └── smoke.test.mjs # Protocol, live headless Chrome gestures, and sanitization tests
+src/check.mjs         The one-call check: every size at once, one picture
+src/mcp.mjs           The MCP server
+src/engine.mjs        Gestures, targets, what changed, recording
+src/drivers.mjs       Chrome (no dependencies) and optional Playwright WebKit
+src/page.mjs          What runs inside the page: finger dots, the item list, finding things by their words
+src/sheet.py          Puts recorded frames into one picture
+demo/index.html       The demo app, a day trip planner
+test/smoke.test.mjs   Drives the demo in real headless Chrome (npm test)
 ```
 
 ## License
