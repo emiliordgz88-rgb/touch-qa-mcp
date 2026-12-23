@@ -4,12 +4,12 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync, appendFileSync, rmSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { chrome, safari } from './drivers.mjs'
-import { LOOK, STATE } from './page.mjs'
+import { chrome, safari, startChrome } from './drivers.mjs'
+import { FIND, LOADING, LOOK, STATE } from './page.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 export const DEFAULT_URL = process.env.TOUCH_QA_URL ?? 'http://localhost:3000'
-const OUT_ROOT = path.resolve(process.env.TOUCH_QA_OUT ?? path.join(process.cwd(), '.touch-qa-out'))
+export const OUT_ROOT = path.resolve(process.env.TOUCH_QA_OUT ?? path.join(process.cwd(), '.touch-qa-out'))
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 // Ease-out curve: finger starts moving immediately and decelerates cleanly into its stop.
@@ -25,16 +25,25 @@ export const SIZES = {
 
 const runs = new Map()
 
+// One warm Chrome for every session: the second open skips the start-up.
+let host = null
+export async function sharedChrome() {
+  if (host && !(await host.catch(() => null))?.alive()) host = null
+  return (host ??= startChrome())
+}
+
+// Wait until the page has loaded and holds still. If it never does (12 s), the next look says what is still loading.
 async function settle(run) {
-  let last = ''
-  for (let i = 0; i < 12; i++) {
-    await sleep(220)
-    const now = await run.d.eval(
-      'document.body.innerText.length + ":" + document.querySelectorAll("*").length + ":" + document.getAnimations().filter((a) => a.playState === "running" && a.effect?.getComputedTiming?.().iterations !== Infinity).length'
-    ).catch(() => '')
-    if (now === last && now.endsWith(':0')) return
-    last = now
+  let last = '', steady = 0, now = null
+  for (const t0 = Date.now(); Date.now() - t0 < 12_000;) {
+    await sleep(100)
+    now = await run.d.eval(LOADING).catch(() => null)
+    if (!now) { steady = 0; continue }
+    steady = !now.why && !now.moving && now.print === last ? steady + 1 : 0
+    last = now.print
+    if (steady >= 2) { run.loading = ''; return }
   }
+  run.loading = now ? now.why : 'the page'
 }
 
 const stamp = (run, what) => {
@@ -45,6 +54,7 @@ const stamp = (run, what) => {
 // - "screen": center of the viewport
 // - "x,y": CSS pixel coordinates
 // - integer string ("1", "2"): [data-qa="N"] item from the latest look
+// - words ("Open Sheet"): the element that says so, as a person would find it
 // - CSS selector ("#canvas", ".sheet"): first matching element in the DOM
 async function resolveTarget(run, target = 'screen') {
   const [W, H] = run.size
@@ -53,20 +63,35 @@ async function resolveTarget(run, target = 'screen') {
   if (xy) return { x: +xy[1], y: +xy[2], w: 0, h: 0 }
 
   const isIndex = /^\d+$/.test(String(target).trim())
-  const selector = isIndex ? `[data-qa="${Number(target)}"]` : String(target)
-  const r = await run.d.eval(`(() => {
-    const e = document.querySelector(${JSON.stringify(selector)});
-    if (!e) return null;
-    e.scrollIntoView({ block: 'nearest' });
-    const b = e.getBoundingClientRect();
-    return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height, tag: e.tagName };
+  const bySelector = (selector) => run.d.eval(`(() => {
+    let e = null
+    try { e = document.querySelector(${JSON.stringify(selector)}) } catch { /* words, not a selector */ }
+    if (!e) return null
+    e.scrollIntoView({ block: 'nearest' })
+    window.__qaAt = e
+    const b = e.getBoundingClientRect()
+    return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height, tag: e.tagName }
   })()`)
-  if (!r) {
-    throw new Error(isIndex
-      ? `No item [${target}] on screen. Run touch_look again and pick a current item number.`
-      : `Selector "${target}" did not match any element on screen.`)
+  if (isIndex) {
+    const r = await bySelector(`[data-qa="${Number(target)}"]`)
+    if (!r) throw new Error(`No item [${target}] on screen. Run touch_look again and pick a current item number.`)
+    return r
   }
-  return r
+  if (/^[#.[]/.test(target)) {
+    const r = await bySelector(target)
+    if (!r) throw new Error(`Selector "${target}" did not match any element on screen.`)
+    return r
+  }
+  // The words on it. It may still be on its way in, so give it 5 seconds.
+  let f
+  for (const t0 = Date.now(); ;) {
+    f = await run.d.eval(`${FIND}(${JSON.stringify(String(target))})`)
+    if (!f.none && !f.covered) return f
+    if (f.none) { const r = await bySelector(String(target)); if (r) return r }
+    if (Date.now() - t0 > 5000) break
+    await sleep(200)
+  }
+  throw new Error(f.none ? `Nothing on the screen says "${target}". On it: ${f.none.join(' | ')}` : `"${target}" is covered by "${f.covered}".`)
 }
 
 // Multi-finger touch path runner (~60 Hz). Second finger lands 30 ms after first to mimic human touch.
@@ -105,7 +130,6 @@ async function runGesture(run, what, act) {
   const before = await readState(run)
   stamp(run, what)
   await act()
-  await sleep(220)
   await settle(run)
   const after = await readState(run)
   return look(run, what, summarizeStateDiff(before, after))
@@ -171,18 +195,17 @@ export async function handle(runName, cmd, args = []) {
     const sizeKey = args.find((a) => SIZES[a]) ?? 'pro-max'
     const size = SIZES[sizeKey]
     const engine = args.includes('safari') ? safari : chrome
-    const urlArg = args.find((a) => !SIZES[a] && a !== 'safari' && a !== 'chrome')
+    const urlArg = args.find((a) => !SIZES[a] && !['safari', 'chrome', 'quiet'].includes(a))
     const targetUrl = urlArg ? new URL(urlArg, DEFAULT_URL).href : DEFAULT_URL
 
-    const d = await engine(runName, size)
+    const d = await engine(runName, size, { host: engine === chrome ? await sharedChrome() : null })
     const dir = path.join(OUT_ROOT, runName)
     rmSync(dir, { recursive: true, force: true })
     mkdirSync(dir, { recursive: true })
-    const run = { d, dir, step: 0, size, baseUrl: targetUrl, events: [], rec: false }
+    const run = { d, dir, step: 0, size, baseUrl: targetUrl, events: [], rec: false, quiet: args.includes('quiet') }
     runs.set(runName, run)
 
     await d.nav(targetUrl)
-    await sleep(600)
     await settle(run)
     return look(run, `open ${targetUrl} (${d.kind}, ${size[0]}x${size[1]})`)
   }
@@ -199,7 +222,6 @@ export async function handle(runName, cmd, args = []) {
     const dest = new URL(args[0], run.baseUrl).href
     stamp(run, `goto ${args[0]}`)
     await d.nav(dest)
-    await sleep(600)
     await settle(run)
     return look(run, `goto ${dest}`)
   }
@@ -237,11 +259,10 @@ export async function handle(runName, cmd, args = []) {
   if (cmd === 'type') {
     const target = args[0], text = args.slice(1).join(' ')
     const { x, y, tag } = await resolveTarget(run, target)
-    const selector = /^\d+$/.test(String(target)) ? `[data-qa="${Number(target)}"]` : String(target)
     stamp(run, `type ${target}`)
     if (tag === 'SELECT') {
       const ok = await d.eval(`(() => {
-        const e = document.querySelector(${JSON.stringify(selector)});
+        const e = window.__qaAt;
         const o = [...e.options].find((o) => o.text.trim().toLowerCase() === ${JSON.stringify(text.trim().toLowerCase())});
         if (!o) return false;
         e.value = o.value;
@@ -252,7 +273,7 @@ export async function handle(runName, cmd, args = []) {
     } else {
       await d.tap(x, y)
       await sleep(120)
-      await d.eval(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); e.focus(); e.select?.(); })()`)
+      await d.eval(`(() => { const e = window.__qaAt; e.focus(); e.select?.(); })()`)
       await d.key('Backspace')
       if (text) await d.insert(text)
     }
@@ -285,12 +306,14 @@ export async function handle(runName, cmd, args = []) {
     }
     return stopRecording(run)
   }
-  if (cmd === 'back') { stamp(run, 'back'); await d.eval('history.back()'); await sleep(400); await settle(run); return look(run, 'back') }
-  if (cmd === 'reload') { stamp(run, 'reload'); await d.reload(); await sleep(600); await settle(run); return look(run, 'reload') }
+  if (cmd === 'back') { stamp(run, 'back'); await d.eval('history.back()'); await settle(run); return look(run, 'back') }
+  if (cmd === 'reload') { stamp(run, 'reload'); await d.reload(); await settle(run); return look(run, 'reload') }
   throw new Error(`Unknown command: ${cmd}`)
 }
 
 async function look(run, what, note = '') {
+  if (run.loading) note = `${note ? note + ' ' : ''}STILL LOADING (${run.loading}): this is not the finished screen.`
+  if (run.quiet) return { text: note }
   run.step++
   const file = path.join(run.dir, `${String(run.step).padStart(2, '0')}.png`)
   writeFileSync(file, await run.d.shot())
@@ -309,6 +332,13 @@ async function look(run, what, note = '') {
 export async function closeAll() {
   for (const r of runs.values()) await r.d.kill()
   runs.clear()
+  ;(await host?.catch(() => null))?.kill()
+  host = null
 }
+
+/** For check.mjs: run an expression in a session's page, take its picture, read its page errors. */
+export const pageEval = (runName, expr) => runs.get(runName).d.eval(expr)
+export const pageShot = (runName) => runs.get(runName).d.shot()
+export const pageErrors = (runName) => runs.get(runName).d.errors.splice(0)
 
 export const readImage = (file) => readFileSync(file).toString('base64')

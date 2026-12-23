@@ -4,6 +4,7 @@
 
 import { spawn } from 'node:child_process'
 import { existsSync, rmSync } from 'node:fs'
+import net from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { BOOT } from './page.mjs'
@@ -37,9 +38,11 @@ export function findChrome() {
   throw new Error('Could not find Chrome/Chromium/Edge. Set CHROME_PATH to your browser executable.')
 }
 
-export async function chrome(name, [W, H]) {
+/** Start one Chrome. Several phones can share it (chrome's `host`), each with its own empty storage. */
+export async function startChrome(name = 'host') {
   const exe = findChrome()
-  const port = 9600 + Math.floor(Math.random() * 350)
+  // A port the system says is free: two browsers on one port are one browser.
+  const port = await new Promise((ok) => { const n = net.createServer().listen(0, '127.0.0.1', () => { const p = n.address().port; n.close(() => ok(p)) }) })
   const profile = path.join(tmpdir(), `touch-qa-${name}-${port}`)
   rmSync(profile, { recursive: true, force: true })
 
@@ -61,8 +64,19 @@ export async function chrome(name, [W, H]) {
     proc.kill()
     throw new Error('Chrome failed to start remote debugging session.')
   }
+  return {
+    url: version.webSocketDebuggerUrl,
+    alive: () => proc.exitCode === null && !proc.killed,
+    kill: () => {
+      try { proc.kill() } catch {}
+      setTimeout(() => { try { rmSync(profile, { recursive: true, force: true }) } catch {} }, 500).unref()
+    },
+  }
+}
 
-  const ws = new WebSocket(version.webSocketDebuggerUrl)
+export async function chrome(name, [W, H], { host } = {}) {
+  const own = host ? null : await startChrome(name)
+  const ws = new WebSocket((host ?? own).url)
   await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej })
 
   let id = 0
@@ -75,9 +89,9 @@ export async function chrome(name, [W, H]) {
   ws.onmessage = (m) => {
     const d = JSON.parse(m.data)
     if (d.id && waiting.has(d.id)) {
-      const { res, rej } = waiting.get(d.id)
+      const { res, rej, method } = waiting.get(d.id)
       waiting.delete(d.id)
-      d.error ? rej(new Error(JSON.stringify(d.error))) : res(d.result)
+      d.error ? rej(new Error(`${method}: ${d.error.message}`)) : res(d.result)
     } else if (d.method === 'Runtime.exceptionThrown') {
       errors.push(d.params.exceptionDetails?.exception?.description?.split('\n')[0] ?? 'page error')
     } else if (d.method === 'Runtime.consoleAPICalled' && d.params.type === 'error') {
@@ -90,24 +104,30 @@ export async function chrome(name, [W, H]) {
 
   send = (method, params = {}, sessionId) => new Promise((res, rej) => {
     const i = ++id
-    waiting.set(i, { res, rej })
+    waiting.set(i, { res, rej, method })
     ws.send(JSON.stringify({ id: i, method, params, sessionId }))
   })
 
-  const { targetId } = await send('Target.createTarget', { url: 'about:blank' })
-  const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true })
-  const S = (m, p) => send(m, p, sessionId)
-
-  await S('Page.enable')
-  await S('Runtime.enable')
-  await S('Page.addScriptToEvaluateOnNewDocument', { source: BOOT })
-
+  const { browserContextId } = host ? await send('Target.createBrowserContext', { disposeOnDetach: true }) : {}
   const desk = W >= 768
-  await S('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: desk ? 1 : 2, mobile: !desk })
-  if (!desk) {
-    await S('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
-    await S('Emulation.setUserAgentOverride', { userAgent: IPHONE_UA })
+  const cast = { format: 'jpeg', quality: 85, everyNthFrame: 1, maxWidth: W * (desk ? 1 : 2), maxHeight: H * (desk ? 1 : 2) }
+  let targetId, sessionId
+  const S = (m, p) => send(m, p, sessionId)
+  const tab = async (extra = '') => {
+    ;({ targetId } = await send('Target.createTarget', { url: 'about:blank', ...(host ? { browserContextId } : {}) }))
+    ;({ sessionId } = await send('Target.attachToTarget', { targetId, flatten: true }))
+    await S('Page.enable')
+    await S('Runtime.enable')
+    await S('Page.addScriptToEvaluateOnNewDocument', { source: BOOT + extra })
+    if (host) await S('Emulation.setFocusEmulationEnabled', { enabled: true })
+    await S('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: desk ? 1 : 2, mobile: !desk })
+    if (!desk) {
+      await S('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
+      await S('Emulation.setUserAgentOverride', { userAgent: IPHONE_UA })
+    }
+    if (recording) await S('Page.startScreencast', cast)
   }
+  await tab()
 
   const evalIn = async (expression) => {
     const r = await S('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
@@ -124,10 +144,32 @@ export async function chrome(name, [W, H]) {
         else if (type === 'touchmove') await mouse('mouseMoved', at.x, at.y, 1)
         else await mouse('mouseReleased', at.x, at.y, 0)
       }
-    : (type, pts) => S('Input.dispatchTouchEvent', {
-        type: { touchstart: 'touchStart', touchmove: 'touchMove', touchend: 'touchEnd' }[type],
-        touchPoints: type === 'touchend' ? [] : pts,
-      })
+    : async (type, pts) => {
+        if (type === 'touchstart' && pts.length === 1) felt = await touches()
+        if (pts.length > 1) pinched = true
+        await S('Input.dispatchTouchEvent', {
+          type: { touchstart: 'touchStart', touchmove: 'touchMove', touchend: 'touchEnd' }[type],
+          touchPoints: type === 'touchend' ? [] : pts,
+        })
+        // A touch the page never got must not read as "nothing changed".
+        if (type === 'touchend' && felt !== null && await touches() === felt) throw new Error('The browser dropped this touch: the page never got it. Open the page again.')
+      }
+  let felt = null
+  const touches = () => evalIn('window.__qaTouches ?? null').catch(() => null)
+
+  // Once two fingers have been down, headless Chrome drops touches on the next page that tab loads. So that page gets a
+  // new tab, with the old one's sessionStorage.
+  let pinched = false
+  const load = async (go, url) => {
+    if (!pinched) return go()
+    pinched = false
+    const old = targetId
+    const kept = await evalIn('JSON.stringify([location.origin, { ...sessionStorage }])').catch(() => '["",{}]')
+    const to = url ?? await evalIn('location.href')
+    await tab(`;(([at, all]) => { if (location.origin === at && !sessionStorage.length) Object.assign(sessionStorage, all) })(${kept})`)
+    await send('Target.closeTarget', { targetId: old })
+    return S('Page.navigate', { url: to })
+  }
 
   return {
     kind: 'chrome',
@@ -141,14 +183,14 @@ export async function chrome(name, [W, H]) {
       await S('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: KEYS[k] ?? 0 })
     },
     insert: (text) => S('Input.insertText', { text }),
-    nav: (url) => S('Page.navigate', { url }),
-    reload: () => S('Page.reload'),
+    nav: (url) => load(() => S('Page.navigate', { url }), url),
+    reload: () => load(() => S('Page.reload')),
     scroll: desk ? (dy, x = W / 2, y = H / 2) => S('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: dy }) : null,
     record: async (on) => {
       if (on) {
         frames.length = 0
         recording = true
-        await S('Page.startScreencast', { format: 'jpeg', quality: 85, everyNthFrame: 1, maxWidth: W * (desk ? 1 : 2), maxHeight: H * (desk ? 1 : 2) })
+        await S('Page.startScreencast', cast)
         return
       }
       await sleep(300)
@@ -157,9 +199,9 @@ export async function chrome(name, [W, H]) {
       return frames.splice(0)
     },
     kill: async () => {
+      if (host) await send('Target.disposeBrowserContext', { browserContextId }).catch(() => {})
       try { ws.close() } catch {}
-      try { proc.kill() } catch {}
-      setTimeout(() => { try { rmSync(profile, { recursive: true, force: true }) } catch {} }, 500).unref()
+      own?.kill()
     },
   }
 }

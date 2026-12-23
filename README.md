@@ -44,6 +44,16 @@ npm test
 
 ---
 
+## One Call Instead of a Browser Script
+
+```bash
+node src/check.mjs http://localhost:3000 "tap Sign in" "type Email = a@b.co" shot "pinch #canvas spread"
+```
+
+`touch_check` is the same thing as an MCP tool. It opens the page at three iPhone sizes in parallel, waits until the page has loaded and holds still, and returns one side-by-side picture (plus one for every `shot`), page errors, and the text on screen. A step that can't be done says what is on the screen instead. The other tools are for feeling out one gesture at a time.
+
+---
+
 ## Connecting to an AI Coding Client
 
 ### Claude Code (`.mcp.json` in your project root)
@@ -101,10 +111,11 @@ TOUCH_QA_URL = "http://localhost:3000"
 
 ---
 
-## MCP Tools (13)
+## MCP Tools (14)
 
 | Tool | Purpose |
 | --- | --- |
+| `touch_check` | **Start here.** Opens a page at three iPhone sizes at once, runs steps by the words on the buttons, and returns one side-by-side picture, page errors, and the text. |
 | `touch_open` | Open a URL in `chrome` (default) or `safari` at a preset viewport (`pro-max`, `iphone`, `mini`, `desktop`, `wide`). |
 | `touch_look` | Capture a screenshot and return the numbered interactive element map (`[1]`, `[2]`, …). |
 | `touch_tap` | Single-finger tap (or mouse click on desktop presets). |
@@ -123,6 +134,7 @@ TOUCH_QA_URL = "http://localhost:3000"
 
 Every gesture tool accepts any of four target forms:
 
+- **Words** on the element, as a person would find it: `"Open Sheet"`
 - **Item number** from the latest `touch_look` output: `"3"`
 - **CSS selector**: `"#canvas"`, `".bottom-sheet"`
 - **Viewport center**: `"screen"`
@@ -158,12 +170,13 @@ When the app runs outside `touch-qa-mcp`, optional chaining (`?.`) makes this a 
 
 ## Architecture
 
-Everything lives in five focused files (~750 lines total):
+Everything lives in six focused files:
 
 ```text
 touch-qa-mcp/
 ├── src/
-│   ├── mcp.mjs        # Stdio JSON-RPC 2.0 MCP server (13 tools)
+│   ├── mcp.mjs        # Stdio JSON-RPC 2.0 MCP server (14 tools)
+│   ├── check.mjs      # The one-call check: every phone size at once, one side-by-side picture
 │   ├── engine.mjs     # Gesture path math, target resolution, state diffs, recording orchestration
 │   ├── drivers.mjs    # Raw CDP Chrome driver (zero deps) + optional Playwright WebKit driver
 │   ├── page.mjs       # Page-injected finger overlay, numbered element mapper, DOM state reader

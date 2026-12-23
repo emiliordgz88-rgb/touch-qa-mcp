@@ -2,14 +2,26 @@
 // Zero-dependency stdio JSON-RPC MCP server for touch-qa-mcp.
 // Works with Claude Code, Codex, Antigravity, Cursor, and any MCP client speaking stdio JSON-RPC.
 
+import { check } from './check.mjs'
 import { handle, closeAll, readImage } from './engine.mjs'
 
 const S = (description) => ({ type: 'string', description })
 const N = (description) => ({ type: 'number', description })
-const TARGET = S('Element target: item number from touch_look (e.g. "3"), CSS selector (e.g. "#canvas"), "screen", or "x,y" CSS pixels.')
+const TARGET = S('Element target: the words on it (e.g. "Sign in"), item number from touch_look (e.g. "3"), CSS selector (e.g. "#canvas"), "screen", or "x,y" CSS pixels.')
 const RUN = S('Browser session ID (default "main"). Use distinct names to run Chrome and Safari side by side.')
 
 export const TOOLS = {
+  touch_check: [
+    'START HERE. Look at a page in one call: opens it at three iPhone sizes at once, gets to the state you want by the words on the buttons, waits until it has loaded, and returns one side-by-side picture, page errors, and the text. Use this instead of writing a browser script; use the other tools to feel out one gesture at a time.',
+    {
+      url: S('Full URL or relative path (defaults to TOUCH_QA_URL or http://localhost:3000).'),
+      steps: { type: 'array', items: { type: 'string' }, description: 'In order, one action each: "tap Sign in", "type Email = a@b.co", "scroll down", "swipe #canvas left", "pinch #canvas spread", "hold Photo 700", "drag #handle to 200,300", "back", "go /settings", "wait 500", "shot" (one more picture here), "js <expression>" (its value at each size).' },
+      sizes: { type: 'array', items: { type: 'string', enum: ['pro-max', 'iphone', 'mini', 'desktop', 'wide'] }, description: 'Default: the three phones.' },
+      engine: { type: 'string', enum: ['chrome', 'safari'] },
+    },
+    [],
+    null,
+  ],
   touch_open: [
     'Open a URL in a fresh mobile or desktop browser and return numbered interactive elements plus a screenshot. Presets: pro-max (440x956), iphone (390x844), mini (375x667), desktop (1536x864), wide (1706x960). Engine: chrome (default: native CDP multi-touch + motion recording) or safari (Playwright WebKit for Safari-specific layout/sticky-bar/safe-area checks).',
     {
@@ -42,6 +54,10 @@ async function callTool(id, name, args = {}) {
   const def = TOOLS[name]
   if (!def) return send({ jsonrpc: '2.0', id, error: { code: -32602, message: `Unknown tool: ${name}` } })
   try {
+    if (name === 'touch_check') {
+      const r = await check(args)
+      return reply(id, { content: [{ type: 'text', text: r.text }, ...r.images.map((f) => ({ type: 'image', mimeType: 'image/png', data: readImage(f) }))], isError: !r.ok })
+    }
     const [cmd, ...cmdArgs] = def[3](args)
     const res = await handle(String(args.run ?? 'main'), cmd, cmdArgs.map(String))
     const content = [{ type: 'text', text: res.text }]
@@ -51,6 +67,10 @@ async function callTool(id, name, args = {}) {
     reply(id, { content: [{ type: 'text', text: 'ERROR: ' + (e.message ?? e) }], isError: true })
   }
 }
+
+// Chrome stays warm between calls, and closes after ten quiet minutes.
+let quiet
+const awake = () => { clearTimeout(quiet); quiet = setTimeout(closeAll, 600_000); quiet.unref() }
 
 let buf = ''
 process.stdin.setEncoding('utf8')
@@ -68,7 +88,7 @@ process.stdin.on('data', (chunk) => {
       reply(m.id, {
         protocolVersion: m.params?.protocolVersion ?? '2025-06-18',
         capabilities: { tools: {} },
-        serverInfo: { name: 'touch-qa-mcp', version: '0.1.0' },
+        serverInfo: { name: 'touch-qa-mcp', version: '0.2.0' },
       })
     } else if (m.method === 'tools/list') {
       reply(m.id, {
@@ -79,6 +99,7 @@ process.stdin.on('data', (chunk) => {
         })),
       })
     } else if (m.method === 'tools/call') {
+      awake()
       callTool(m.id, m.params.name, m.params.arguments)
     } else if (m.method === 'ping') {
       reply(m.id, {})

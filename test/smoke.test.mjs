@@ -10,6 +10,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { check, parseStep } from '../src/check.mjs'
 import { handle, closeAll } from '../src/engine.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -64,7 +65,7 @@ test('MCP stdio JSON-RPC protocol: initialize, tools/list, ping, unknown method'
 
     const list = await rpc(2, 'tools/list')
     const names = list.result.tools.map((t) => t.name)
-    assert.equal(names.length, 13)
+    assert.equal(names.length, 14)
     for (const expected of ['touch_open', 'touch_look', 'touch_tap', 'touch_hold', 'touch_drag', 'touch_swipe', 'touch_pinch', 'touch_type', 'touch_scroll', 'touch_record', 'touch_state', 'touch_nav', 'touch_close']) {
       assert.ok(names.includes(expected), `Missing tool ${expected}`)
     }
@@ -129,6 +130,45 @@ test('Live headless Chrome mobile gestures + state diffs + motion contact sheet'
     assert.equal(st.playground.sheetOpen, false)
     assert.equal(st.playground.note, 'verified ok')
     assert.equal(st.playground.mode, 'Stress')
+  } finally {
+    await closeAll()
+    server.close()
+  }
+})
+
+test('A check step says where its words end', () => {
+  assert.deepEqual(parseStep('tap Open Sheet'), ['tap', 'Open Sheet'])
+  assert.deepEqual(parseStep('type Your note = all good'), ['type', 'Your note', 'all good'])
+  assert.deepEqual(parseStep('drag #a to 200,300'), ['drag', '#a', '200,300'])
+  for (const bad of ['', 'tap', 'pinch #canvas', 'click Reset']) assert.throws(() => parseStep(bad), /isn't clear/)
+})
+
+test('One check: every phone size at once, by the words on the buttons', async () => {
+  const { server, url } = await startDemoServer()
+  try {
+    const r = await check({ url, steps: ['tap Open Sheet', 'shot', 'tap Close Sheet', 'js document.title'] })
+    assert.ok(r.ok, r.text)
+    assert.equal(r.images.length, 2)
+    for (const f of r.images) assert.ok(statSync(f).size > 5000)
+    const missing = await check({ url, steps: ['tap Nonsense'], sizes: ['iphone'] })
+    assert.equal(missing.ok, false)
+    assert.match(missing.text, /Nothing on the screen says "Nonsense"\. On it: .*Open Sheet/)
+  } finally {
+    await closeAll()
+    server.close()
+  }
+})
+
+test('Touches still arrive on the page opened after a pinch', async () => {
+  const { server, url } = await startDemoServer()
+  try {
+    await handle('after-pinch', 'open', [url, 'iphone', 'quiet'])
+    for (let i = 0; i < 3; i++) {
+      await handle('after-pinch', 'pinch', ['#canvas', 'spread'])
+      await handle('after-pinch', 'goto', [url])
+      await handle('after-pinch', 'tap', ['Open Sheet'])
+      assert.equal(JSON.parse((await handle('after-pinch', 'state')).text).playground.sheetOpen, true)
+    }
   } finally {
     await closeAll()
     server.close()

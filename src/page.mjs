@@ -1,11 +1,20 @@
 // Page-injected instrumentation for touch-qa-mcp:
 // 1. BOOT: exposes window.__touchQA readout registry, WebKit synthetic touch helper, and visible finger dots/trails.
 // 2. LOOK: numbers all visible interactive elements ([data-qa="N"]) and returns a compact text map of the viewport.
-// 3. STATE: reads open dialogs/sheets, menus, toasts, running CSS animations, scroll offset, and custom app readouts.
+// 3. LOADING: what is still loading, in words, so a screenshot is never taken of a spinner.
+// 4. FIND: finds an element by the words on it, as a person would.
+// 5. STATE: reads open dialogs/sheets, menus, toasts, running CSS animations, scroll offset, and custom app readouts.
 
 export const BOOT = String.raw`(() => {
   window.__touchQA = { enabled: true, readouts: {} }
   window.__touchQARegister = (name, fn) => { window.__touchQA.readouts[name] = fn }
+
+  // Requests in flight ("loaded" is then a fact, not a guess) and touches received (a dropped touch is then an error).
+  window.__qaBusy = 0
+  window.__qaTouches = 0
+  addEventListener('touchstart', () => { window.__qaTouches++ }, { capture: true, passive: true })
+  const send = window.fetch
+  window.fetch = (...a) => { window.__qaBusy++; return send(...a).finally(() => { window.__qaBusy-- }) }
 
   // WebKit desktop emulation has no CDP touch input: dispatch realistic TouchEvents aimed at the initial touch target.
   window.__qaTouch = (type, pts) => {
@@ -91,6 +100,47 @@ export const BOOT = String.raw`(() => {
   if (document.documentElement) mountOverlay()
   else addEventListener('DOMContentLoaded', mountOverlay)
 })()`
+
+export const LOADING = String.raw`(() => {
+  const on = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight && getComputedStyle(e).visibility !== 'hidden' }
+  const why = []
+  if (!document.body || document.readyState !== 'complete') why.push('the page')
+  else {
+    if ([...document.querySelectorAll('[aria-busy=true], [role=progressbar]:not([aria-valuenow]), .spinner')].some(on)) why.push('a spinner')
+    if (window.__qaBusy > 0) why.push('data')
+  }
+  const moving = document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getComputedTiming?.().iterations !== Infinity).length
+  return { why: why.join(', '), moving, print: (document.body?.innerText.length ?? 0) + ':' + document.querySelectorAll('*').length + ':' + location.href }
+})()`
+
+// The closest name wins (exact, starts with, contains), an open sheet before the page under it. Returns its place, or
+// { none: the names that are there }.
+export const FIND = String.raw`((want) => {
+  const norm = (s) => (s || '').replace(/\s+/g, ' ').trim()
+  const low = (s) => norm(s).toLowerCase()
+  const w = low(want)
+  const shown = (e) => { const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1 && !e.closest('[inert], [aria-hidden=true]') && e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) }
+  const names = (e) => [e.getAttribute('aria-label'), e.innerText, e.placeholder, e.title].map(norm).filter(Boolean)
+  const tappable = 'button, a[href], input, select, textarea, [role=button], [role=tab], [role=switch], [role=checkbox], [role=option], [role=menuitem], [role=menuitemradio], [role=radio], [role=link], [role=combobox], summary, label'
+  const all = [...document.querySelectorAll(tappable)].filter(shown)
+  const rank = (e) => { let b = 9; for (const n of names(e)) { const l = low(n); b = Math.min(b, norm(want) === n ? 0 : l === w ? 1 : l.startsWith(w) ? 2 : l.includes(w) ? 3 : 9) } return b }
+  const sheet = (e) => (e.closest('[role=dialog], [role=menu], [role=listbox]') ? 0 : 1)
+  const inView = (e) => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth ? 0 : 1 }
+  const hits = all.map((e) => ({ e, r: rank(e) })).filter((x) => x.r < 9)
+    .sort((a, b) => a.r - b.r || sheet(a.e) - sheet(b.e) || inView(a.e) - inView(b.e) || norm(a.e.innerText).length - norm(b.e.innerText).length)
+  let el = hits[0]?.e
+  if (!el) el = [...document.querySelectorAll('body *')].find((e) => !e.children.length && low(e.textContent) === w && shown(e))
+  if (!el) return { none: [...new Set(all.filter((e) => !inView(e)).map((e) => names(e)[0]).filter(Boolean).map((n) => n.slice(0, 40)))].slice(0, 30) }
+  if (inView(el)) el.scrollIntoView({ block: 'center', inline: 'center' })
+  let b = el.getBoundingClientRect()
+  const at = () => document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)
+  let top = at()
+  if (top && !el.contains(top) && !top.contains(el)) { el.scrollIntoView({ block: 'center', inline: 'center' }); b = el.getBoundingClientRect(); top = at() }
+  const same = hits.filter((x) => x.r === hits[0]?.r && names(x.e)[0] === names(el)[0]).length
+  window.__qaAt = el
+  return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height, tag: el.tagName, same,
+    covered: top && !el.contains(top) && !top.contains(el) ? norm(top.getAttribute('aria-label') || top.innerText || top.tagName).slice(0, 40) : '' }
+})`
 
 export const LOOK = String.raw`(() => {
   const vh = innerHeight, vw = innerWidth
