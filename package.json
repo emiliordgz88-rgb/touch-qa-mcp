@@ -2,7 +2,7 @@
   "name": "touch-qa-mcp",
   "version": "0.2.0",
   "type": "module",
-  "description": "Mobile UI and gesture testing for AI coding agents on Windows, no Mac required. Open source MCP server: Claude Code, Codex or Cursor can test your phone app at three iPhone sizes in one call, with real taps, swipes, drags and pinches.",
+  "description": "Mobile UI and gesture testing for AI coding agents on Windows, no Mac required. Open source MCP server: Claude Code, Codex, Gemini or Grok Build can test your phone app at three iPhone sizes in one call, with real taps, swipes, drags and pinches.",
   "license": "MIT",
   "bin": {
     "touch-qa-mcp": "./src/mcp.mjs",
@@ -21,6 +21,8 @@
     "claude-code",
     "codex",
     "cursor",
+    "gemini-cli",
+    "grok-build",
     "ai-agents",
     "mobile-testing",
     "mobile-app",

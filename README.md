@@ -1,6 +1,6 @@
 # touch-qa-mcp - Mobile UI and gesture testing for AI coding agents on Windows, no Mac required
 
-An open source MCP server that lets Claude Code, Codex, Cursor or any other MCP client test a phone app while building it. One call opens the app at three iPhone sizes in parallel, runs real taps, swipes, drags and pinches, and returns a side-by-side screenshot, page errors and the text on screen.
+An open source MCP server that lets Claude Code, Codex, Gemini, Grok Build or any other MCP client test a phone app while building it. One call opens the app at three iPhone sizes in parallel, runs real taps, swipes, drags and pinches, and returns a side-by-side screenshot, page errors and the text on screen.
 
 ![The same booking screen on three iPhone sizes, side by side](docs/three-sizes.png)
 
