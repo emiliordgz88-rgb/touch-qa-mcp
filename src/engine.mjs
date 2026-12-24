@@ -243,9 +243,14 @@ export async function handle(runName, cmd, args = []) {
   if (cmd === 'swipe') {
     const t = await resolveTarget(run, args[0])
     const dir = args[1] ?? 'left'
-    const dist = Number(args[2] ?? Math.max(120, Math.min(260, (dir === 'left' || dir === 'right' ? t.w : t.h) * 0.6 || 200)))
-    const [dx, dy] = { left: [-dist, 0], right: [dist, 0], up: [0, -dist], down: [0, dist] }[dir] ?? [-dist, 0]
-    return runGesture(run, `swipe ${args[0]} ${dir}`, () => fingers(d, [[[t.x - dx / 2, t.y - dy / 2], [t.x + dx / 2, t.y + dy / 2]]], 260))
+    const tall = dir === 'up' || dir === 'down', way = dir === 'right' || dir === 'down' ? 1 : -1
+    const [at, size, edge] = tall ? [t.y, t.h, H] : [t.x, t.w, W]
+    const dist = Number(args[2] ?? Math.max(tall ? 240 : 120, Math.min(260, size * 0.6 || 200)))
+    const within = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
+    // The finger lands on the target, however small it is or close to the edge, and stays on the screen.
+    const half = size ? Math.min(dist / 2, size * 0.4) : dist / 2
+    const from = within(at - way * half, 4, edge - 4), to = within(from + way * dist, 4, edge - 4)
+    return runGesture(run, `swipe ${args[0]} ${dir}`, () => fingers(d, [tall ? [[t.x, from], [t.x, to]] : [[from, t.y], [to, t.y]]], 260))
   }
   if (cmd === 'pinch') {
     const t = await resolveTarget(run, args[0])

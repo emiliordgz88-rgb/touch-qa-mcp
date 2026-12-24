@@ -54,8 +54,9 @@
 
     .bar {
       position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; max-width: 480px; margin: 0 auto;
-      padding: 12px 20px calc(20px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--line);
+      padding: 8px 20px calc(20px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--line); touch-action: none;
     }
+    .bar::before { content: ''; display: block; width: 40px; height: 4px; margin: 0 auto 8px; border-radius: 2px; background: #c3d4d9; }
     .main { display: block; width: 100%; height: 52px; border-radius: 12px; background: var(--deep); color: #fff; font-weight: 600; }
 
     .toast {
@@ -83,7 +84,7 @@
       transition: transform 240ms cubic-bezier(0.2, 0.9, 0.25, 1), visibility 0s 240ms;
     }
     .sheet.open { transform: none; visibility: visible; transition: transform 240ms cubic-bezier(0.2, 0.9, 0.25, 1); }
-    .sheet.dragging { transition: none; }
+    .sheet.dragging { transition: none; visibility: visible; }
     .handle { height: 28px; display: grid; place-items: center; touch-action: none; }
     .handle::before { content: ''; width: 40px; height: 4px; border-radius: 2px; background: #c3d4d9; }
     .sheet header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
@@ -383,6 +384,18 @@
     $('handle').addEventListener('touchstart', (e) => { pull = { y: e.touches[0].clientY, by: 0 }; sheet.classList.add('dragging') }, { passive: true })
     $('handle').addEventListener('touchmove', (e) => { if (pull) { pull.by = Math.max(0, e.touches[0].clientY - pull.y); sheet.style.transform = `translateY(${pull.by}px)` } }, { passive: true })
     for (const end of ['touchend', 'touchcancel']) $('handle').addEventListener(end, () => { const by = pull?.by ?? 0; pull = null; sheet.classList.remove('dragging'); setSheet(by < 80) })
+
+    // The bar at the bottom pulls the sheet up, and the sheet follows the finger.
+    const bar = document.querySelector('.bar')
+    let lift = null
+    bar.addEventListener('touchstart', (e) => { lift = { y: e.touches[0].clientY, by: 0, from: innerHeight - sheet.offsetTop } }, { passive: true })
+    bar.addEventListener('touchmove', (e) => {
+      if (!lift) return
+      lift.by = Math.max(0, lift.y - e.touches[0].clientY)
+      sheet.classList.add('dragging')
+      sheet.style.transform = `translateY(${Math.max(0, lift.from - lift.by)}px)`
+    }, { passive: true })
+    for (const end of ['touchend', 'touchcancel']) bar.addEventListener(end, () => { if (lift?.by) { sheet.classList.remove('dragging'); setSheet(lift.by > 60) } lift = null })
 
     // What touch-qa-mcp reads after each gesture. Outside the tool this line does nothing.
     window.__touchQARegister?.('trip', () => ({

@@ -145,6 +145,11 @@ test('Live headless Chrome mobile gestures + state diffs + motion contact sheet'
     await handle(run, 'tap', ['#close'])
     st = JSON.parse((await handle(run, 'state')).text)
     assert.equal(st.trip.sheetOpen, false)
+
+    // The bar is at the very bottom: a swipe up has to start on it, not below the screen.
+    await handle(run, 'swipe', ['Book the ferry', 'up'])
+    st = JSON.parse((await handle(run, 'state')).text)
+    assert.equal(st.trip.sheetOpen, true, 'swiping the bar up should open the sheet')
   } finally {
     await closeAll()
     server.close()
