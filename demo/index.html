@@ -101,6 +101,9 @@
     .wrong { margin: 6px 0 0; font-size: 14px; color: var(--berry); }
     .wrong:empty { display: none; }
     .total { display: flex; justify-content: space-between; margin: 0; }
+    /* A bug to catch, at /?bug: the sheet starts at a fixed height, so on a small phone its button ends up off the screen. */
+    .bug .sheet { top: 330px; bottom: auto; min-height: calc(100dvh - 330px); }
+    .bug .sheet:not(.open) { transform: translateY(100dvh); }
     @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
   </style>
 </head>
@@ -145,6 +148,7 @@
 
   <script>
     const $ = (id) => document.getElementById(id)
+    document.body.classList.toggle('bug', new URLSearchParams(location.search).has('bug'))
     const START = [
       { name: 'Harbour bakery', about: 'Cinnamon buns and coffee', x: 172, y: 236, stay: 40 },
       { name: 'Old lighthouse', about: '117 steps to the top', x: 318, y: 104, stay: 60 },

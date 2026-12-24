@@ -171,6 +171,10 @@ test('One check: every phone size at once, by the words on the buttons', async (
     // On the smallest phone this handle's middle is just below the screen: it has to be scrolled to, not touched out there.
     const edge = await check({ url, steps: ['drag Move Crab shack to Move Harbour bakery', 'js [...document.querySelectorAll(".name")].map((e) => e.innerText)[0]'], sizes: ['mini'] })
     assert.match(edge.text, /js: "Crab shack"/)
+    // The demo's bug: a button no scrolling can reach, on the smallest phone only.
+    const bug = await check({ url: url + '?bug', steps: ['tap Book the ferry', 'type Name = Ana Ruiz', 'tap Book 2 seats', 'js document.getElementById("book").innerText'] })
+    assert.deepEqual(bug.text.match(/FAILED on .*/g), ['FAILED on mini: stopped at "tap Book 2 seats": "Book 2 seats" is off the screen, and scrolling can\'t reach it.'])
+    assert.equal(bug.text.match(/js: "Ferry booked for 9:10"/g).length, 2)
   } finally {
     await closeAll()
     server.close()

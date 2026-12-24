@@ -196,7 +196,9 @@ export async function chrome(name, [W, H], { host } = {}) {
       await sleep(300)
       await S('Page.stopScreencast')
       recording = false
-      return frames.splice(0)
+      // A busy computer can lag behind the page, so the recording always ends on the screen as it is now.
+      const { data } = await S('Page.captureScreenshot', { format: 'jpeg', quality: 85 })
+      return [...frames.splice(0), { data, t: Date.now() / 1000 }]
     },
     kill: async () => {
       if (host) await send('Target.disposeBrowserContext', { browserContextId }).catch(() => {})

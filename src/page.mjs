@@ -1,5 +1,5 @@
 // Page-injected instrumentation for touch-qa-mcp:
-// 1. BOOT: exposes window.__touchQA readout registry, WebKit synthetic touch helper, and visible finger dots/trails.
+// 1. BOOT: exposes window.__touchQA readout registry, WebKit synthetic touch helper, and visible fingers.
 // 2. LOOK: numbers all visible interactive elements ([data-qa="N"]) and returns a compact text map of the viewport.
 // 3. LOADING: what is still loading, in words, so a screenshot is never taken of a spinner.
 // 4. FIND: finds an element by the words on it, as a person would.
@@ -40,57 +40,51 @@ export const BOOT = String.raw`(() => {
     if (type === 'touchend') { st.target = null; st.last = [] }
   }
 
-  // Soft translucent finger indicators and fading motion trails so vision models see exact touch geometry.
+  // Each finger is a solid dot, with a ring where it landed and a line from there, so one still frame shows the gesture.
   const mountOverlay = () => {
     if (document.getElementById('touch-qa-fingers')) return
     const layer = document.createElement('div')
     layer.id = 'touch-qa-fingers'
-    Object.assign(layer.style, {
-      position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: '2147483647',
-    })
+    Object.assign(layer.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: '2147483647', overflow: 'hidden' })
     document.documentElement.appendChild(layer)
-    const dots = new Map()
-    const getDot = (id) => {
-      let d = dots.get(id)
-      if (!d) {
-        d = document.createElement('div')
-        Object.assign(d.style, {
-          position: 'absolute', width: '38px', height: '38px', margin: '-19px 0 0 -19px',
-          borderRadius: '50%', background: 'rgba(28,33,38,0.38)',
-          border: '3px solid #fff', boxShadow: '0 0 0 1.5px rgba(28,33,38,0.55)', transition: 'opacity 140ms',
-        })
-        layer.appendChild(d)
-        dots.set(id, d)
-      }
+    const BLUE = '#0a5cff', EDGE = '0 0 0 1.5px rgba(0,0,0,0.35)'
+    const part = (g, style) => {
+      const d = document.createElement('div')
+      Object.assign(d.style, { position: 'absolute', boxSizing: 'border-box', boxShadow: EDGE }, style)
+      g.appendChild(d)
       return d
     }
-    const addTrail = (x, y) => {
-      const t = document.createElement('div')
-      Object.assign(t.style, {
-        position: 'absolute', left: x + 'px', top: y + 'px',
-        width: '10px', height: '10px', margin: '-5px 0 0 -5px',
-        borderRadius: '50%', background: 'rgba(28,33,38,0.38)', boxShadow: '0 0 0 1.5px rgba(255,255,255,0.7)', transition: 'opacity 450ms',
-      })
-      layer.appendChild(t)
-      setTimeout(() => { t.style.opacity = '0' }, 30)
-      setTimeout(() => t.remove(), 520)
+    const round = (size) => ({ width: size + 'px', height: size + 'px', margin: -size / 2 + 'px 0 0 ' + -size / 2 + 'px', borderRadius: '50%' })
+    const fingers = new Map()
+    const land = (t) => {
+      const g = document.createElement('div')
+      g.style.transition = 'opacity 250ms 150ms'
+      layer.appendChild(g)
+      const at = { left: t.clientX + 'px', top: t.clientY + 'px' }
+      const f = { g, x: t.clientX, y: t.clientY,
+        line: part(g, { ...at, height: '10px', marginTop: '-5px', width: '0', background: BLUE, border: '2px solid #fff', borderRadius: '5px', transformOrigin: '0 50%', display: 'none' }),
+        ring: part(g, { ...at, ...round(26), background: '#fff', border: '5px solid ' + BLUE, display: 'none' }),
+        dot: part(g, { ...at, ...round(48), background: BLUE, border: '4px solid #fff' }) }
+      fingers.set(t.identifier, f)
+      return f
     }
     const sync = (e) => {
       const live = new Set()
       for (const t of e.touches) {
         live.add(t.identifier)
-        const d = getDot(t.identifier)
-        d.style.left = t.clientX + 'px'
-        d.style.top = t.clientY + 'px'
-        d.style.opacity = '1'
-        if (e.type === 'touchmove') addTrail(t.clientX, t.clientY)
+        const f = fingers.get(t.identifier) ?? land(t)
+        const dx = t.clientX - f.x, dy = t.clientY - f.y, far = Math.hypot(dx, dy)
+        f.dot.style.left = t.clientX + 'px'
+        f.dot.style.top = t.clientY + 'px'
+        f.line.style.display = f.ring.style.display = far > 12 ? 'block' : 'none'
+        f.line.style.width = far + 'px'
+        f.line.style.transform = 'rotate(' + Math.atan2(dy, dx) + 'rad)'
       }
-      for (const [id, d] of dots) {
-        if (!live.has(id)) {
-          dots.delete(id)
-          d.style.opacity = '0'
-          setTimeout(() => d.remove(), 160)
-        }
+      for (const [id, f] of fingers) {
+        if (live.has(id)) continue
+        fingers.delete(id)
+        f.g.style.opacity = '0'
+        setTimeout(() => f.g.remove(), 420)
       }
     }
     for (const ty of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) {

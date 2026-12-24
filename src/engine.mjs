@@ -92,7 +92,7 @@ async function resolveTarget(run, target = 'screen') {
     if (Date.now() - t0 > 5000) break
     await sleep(200)
   }
-  throw new Error(f.none ? `Nothing on the screen says "${target}". On it: ${f.none.join(' | ')}` : `"${target}" is covered by "${f.covered}".`)
+  throw new Error(f.none ? `Nothing on the screen says "${target}". On it: ${f.none.join(' | ')}` : f.covered === 'the edge of the screen' ? `"${target}" is off the screen, and scrolling can't reach it.` : `"${target}" is covered by "${f.covered}".`)
 }
 
 // Multi-finger touch path runner (~60 Hz). Second finger lands 30 ms after first to mimic human touch.

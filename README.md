@@ -2,7 +2,9 @@
 
 An open source MCP server that lets Claude Code, Codex, Gemini, Grok Build or any other MCP client test a phone app while building it. One call opens the app at three iPhone sizes in parallel, runs real taps, swipes, drags and pinches, and returns a side-by-side screenshot, page errors and the text on screen.
 
-![The same booking screen on three iPhone sizes, side by side](docs/three-sizes.png)
+![An agent pinches, swipes, taps and types on three iPhone sizes at once. The booking works on two and fails on the smallest, where the button is off the screen. After a fix, all three pass.](docs/demo.gif)
+
+The recording is the tool running on the [demo app](demo/index.html), slowed down so you can follow the fingers. The bug is a booking sheet that starts at a fixed height: fine on two iPhones, but on the smallest one nobody can reach the button.
 
 ## Why use it
 
@@ -35,11 +37,9 @@ Check the inbox at all three iPhone sizes. Swipe a message away, open the menu, 
 
 ## Gesture recording
 
-The top row is a swipe to delete, the bottom row a two-finger zoom, with the touch points drawn in:
+The agent can also record a gesture and get it back as one picture. The white ring is where a finger landed, the blue dot is where it is now. Top row: swipe to delete. Bottom row: two-finger zoom.
 
 ![Top row: a stop is swiped out of the list and the map renumbers. Bottom row: two fingers zoom the map](docs/gestures.png)
-
-Both pictures on this page are real output, made on the [demo app](demo/index.html) in this repo.
 
 ## Limits
 
@@ -81,11 +81,17 @@ Three extras are optional:
 
 ## Check a page in one call
 
-The `touch_check` tool and this command do the same thing. This one, run in a clone of this repo with the demo running (`npm run demo`), made the first picture:
+The `touch_check` tool and this command do the same thing. To see it catch the bug in the recording above, clone this repo, run `npm run demo`, and in a second terminal:
 
 ```bash
-node src/check.mjs http://localhost:3000 "tap Book the ferry" "type Name = Ana Ruiz" "type Seats = 3"
+node src/check.mjs "http://localhost:3000/?bug" "tap Book the ferry" "type Name = Ana Ruiz" "tap Book 2 seats"
 ```
+
+```text
+FAILED on mini: stopped at "tap Book 2 seats": "Book 2 seats" is off the screen, and scrolling can't reach it.
+```
+
+Without `?bug`, it passes on all three.
 
 It opens the page at every size at once, waits until everything has loaded, does the steps by the words on the screen, and returns one picture, any page errors, and the text on the screen.
 
@@ -179,7 +185,7 @@ src/mcp.mjs           The MCP server
 src/setup.mjs         Adds it to the agents on this computer
 src/engine.mjs        Gestures, targets, what changed, recording
 src/drivers.mjs       Chrome (no dependencies) and optional Playwright WebKit
-src/page.mjs          What runs inside the page: finger dots, the item list, finding things by their words
+src/page.mjs          What runs inside the page: the drawn fingers, the item list, finding things by their words
 src/sheet.py          Puts recorded frames into one picture
 demo/index.html       The demo app, a day trip planner
 test/smoke.test.mjs   Drives the demo in real headless Chrome (npm test)
