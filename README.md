@@ -17,16 +17,17 @@ It works with anything that runs in a browser during development: web apps, PWAs
 
 ## Setup
 
-Paste this to your agent:
+Run this in your terminal, or paste it to your agent and let it run it:
 
-```text
-Set up https://github.com/emiliordgz88-rgb/touch-qa-mcp as an MCP server.
-Clone it outside this project, follow the README, and tell me when to restart you.
+```bash
+npx -y github:emiliordgz88-rgb/touch-qa-mcp setup
 ```
 
-Or [install it yourself](#install). It needs [Node.js](https://nodejs.org) 22+, [Git](https://git-scm.com), and Chrome or Edge.
+It finds the coding agents on your computer and adds itself to each one: Claude Code, Codex, Gemini CLI, Antigravity, and Grok Build (the terminal version and the app that used to be Cursor). Then restart your agent. Run the same command again to update, or with `remove` in place of `setup` to take it out.
 
-After the restart, with your dev server running, ask for a check:
+It needs [Node.js](https://nodejs.org) 22+, [Git](https://git-scm.com), and Chrome or Edge. If PowerShell says running scripts is disabled, use `npx.cmd` in place of `npx`.
+
+With your dev server running, ask for a check:
 
 ```text
 Check the inbox at all three iPhone sizes. Swipe a message away, open the menu, and fix any layout or gesture bugs.
@@ -44,58 +45,43 @@ Both pictures on this page are real output, made on the [demo app](demo/index.ht
 
 This is Chrome at iPhone sizes, not an iPhone. It won't show the on-screen keyboard, the notch, Safari's own bars or real device performance. An optional Playwright WebKit mode opens the app in the engine Safari is built on. Test on a real phone before you ship.
 
-## Install
+## What setup does
 
-```bash
-git clone https://github.com/emiliordgz88-rgb/touch-qa-mcp.git
-```
+It copies the tool to `~/.touch-qa-mcp` and adds one entry called `touch-qa` to each agent's own settings file. Everything else in those files stays, and a file it can't read safely is left alone.
 
-There is no build step and nothing to `npm install`. Then add it to your agent, with the full path to where you cloned it.
+| Agent | Settings file |
+| --- | --- |
+| Claude Code | `~/.claude.json` |
+| Codex | `~/.codex/config.toml` |
+| Gemini CLI | `~/.gemini/settings.json` |
+| Antigravity | `~/.gemini/config/mcp_config.json` |
+| Grok Build in the terminal | `~/.grok/config.toml` |
+| Grok Build app (formerly Cursor) | `~/.cursor/mcp.json` |
 
-### Claude Code
+Agents that run in the cloud, such as Grok Bot, can't use it: they can't reach an app running on your computer.
 
-```bash
-claude mcp add touch-qa -s user -- node /absolute/path/to/touch-qa-mcp/src/mcp.mjs
-```
-
-### OpenAI Codex (`~/.codex/config.toml`)
-
-```toml
-[mcp_servers.touch-qa]
-command = "node"
-args = ["/absolute/path/to/touch-qa-mcp/src/mcp.mjs"]
-
-[mcp_servers.touch-qa.env]
-TOUCH_QA_URL = "http://localhost:3000"
-```
-
-### Cursor, and any other MCP client
+For any other MCP client, clone this repo and add it by hand:
 
 ```json
 {
   "mcpServers": {
     "touch-qa": {
       "command": "node",
-      "args": ["/absolute/path/to/touch-qa-mcp/src/mcp.mjs"],
-      "env": {
-        "TOUCH_QA_URL": "http://localhost:3000"
-      }
+      "args": ["/absolute/path/to/touch-qa-mcp/src/mcp.mjs"]
     }
   }
 }
 ```
 
-Restart the agent afterwards. `TOUCH_QA_URL` is where your app runs; you can leave it out and give the address in each call.
-
 Three extras are optional:
 
 - Recorded gestures as one picture: Python 3 with Pillow (`pip install pillow`)
 - Recorded gestures as an MP4: `ffmpeg`
-- WebKit: `npm install playwright-core && npx playwright-core install webkit`
+- WebKit: in `~/.touch-qa-mcp`, run `npm install playwright-core`, then `npx playwright-core install webkit`
 
 ## Check a page in one call
 
-The `touch_check` tool and this command do the same thing. This one made the first picture, with the demo running (`npm run demo`):
+The `touch_check` tool and this command do the same thing. This one, run in a clone of this repo with the demo running (`npm run demo`), made the first picture:
 
 ```bash
 node src/check.mjs http://localhost:3000 "tap Book the ferry" "type Name = Ana Ruiz" "type Seats = 3"
@@ -128,7 +114,7 @@ If a step can't be done, the check stops there and lists what is on the screen i
 | Variable | Default | Description |
 | --- | --- | --- |
 | `TOUCH_QA_URL` | `http://localhost:3000` | Base URL when `touch_open` is called without a full URL |
-| `TOUCH_QA_OUT` | `./.touch-qa-out` | Directory where step screenshots, logs, and recordings are written |
+| `TOUCH_QA_OUT` | a temporary folder; `./.touch-qa-out` for `check.mjs` | Directory where step screenshots, logs, and recordings are written |
 | `CHROME_PATH` | auto-detected | Explicit path to Chrome / Chromium / Edge binary |
 | `PYTHON` | `python` (Win) / `python3` | Python executable used for `src/sheet.py` |
 | `FFMPEG` | `ffmpeg` | Optional `ffmpeg` executable for MP4 recording export |
@@ -190,6 +176,7 @@ Outside the tool this line does nothing.
 ```text
 src/check.mjs         The one-call check: every size at once, one picture
 src/mcp.mjs           The MCP server
+src/setup.mjs         Adds it to the agents on this computer
 src/engine.mjs        Gestures, targets, what changed, recording
 src/drivers.mjs       Chrome (no dependencies) and optional Playwright WebKit
 src/page.mjs          What runs inside the page: finger dots, the item list, finding things by their words

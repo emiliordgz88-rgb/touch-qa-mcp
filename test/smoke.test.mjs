@@ -1,17 +1,20 @@
 // End-to-end verification for touch-qa-mcp:
 // 1. Stdio MCP JSON-RPC protocol handshake, tool discovery, ping, and error handling.
 // 2. Live headless Chrome mobile gestures (hold, pinch, drag, swipe, tap, type, state, motion recording).
-// 3. Repository sanitization check ensuring zero private or unrelated project identifiers exist.
+// 3. The one-command setup, in a throwaway home folder.
+// 4. Repository sanitization check ensuring zero private or unrelated project identifiers exist.
 
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import { spawn } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { check, parseStep } from '../src/check.mjs'
 import { handle, closeAll } from '../src/engine.mjs'
+import { editJson, editToml } from '../src/setup.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DEMO_HTML = readFileSync(path.join(ROOT, 'demo', 'index.html'), 'utf8')
@@ -187,6 +190,69 @@ test('Touches still arrive on the page opened after a pinch', async () => {
   } finally {
     await closeAll()
     server.close()
+  }
+})
+
+test('Setup edits only its own entry in a settings file', () => {
+  const entry = { command: 'node', args: ['C:\\a b\\mcp.mjs'] }
+  const toml = 'model = "x" # mine\n\n[mcp_servers."touch-qa"]\ncommand = "old"\n[mcp_servers.touch-qa.env]\nA = "1"\n\n[mcp_servers.other]\ncommand = "y"\n'
+  const kept = 'model = "x" # mine\n\n[mcp_servers.other]\ncommand = "y"\n'
+  const added = editToml(toml, entry)
+  assert.equal(added, `${kept}\n[mcp_servers.touch-qa]\ncommand = "node"\nargs = ["C:\\\\a b\\\\mcp.mjs"]\n`)
+  assert.equal(editToml(added, entry), added, 'a second run changes nothing')
+  assert.equal(editToml(added, null), kept)
+  assert.throws(() => editToml('mcp_servers = { a = { command = "x" } }', entry))
+  const json = editJson('{"theme":"dark","mcpServers":{"other":{"command":"y"}}}', entry)
+  assert.deepEqual(JSON.parse(json), { theme: 'dark', mcpServers: { other: { command: 'y' }, 'touch-qa': entry } })
+  assert.deepEqual(JSON.parse(editJson(json, null)), { theme: 'dark', mcpServers: { other: { command: 'y' } } })
+  assert.throws(() => editJson('{ // a comment\n}', entry))
+})
+
+test('One command sets it up in every agent, and what it added runs a real check', async () => {
+  const home = mkdtempSync(path.join(tmpdir(), 'touch qa home '))
+  const env = { ...process.env, HOME: home, USERPROFILE: home, PATH: '' }
+  for (const k of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'TOUCH_QA_OUT']) delete env[k]
+  const run = (what) => new Promise((res) => {
+    const p = spawn(process.execPath, [path.join(ROOT, 'src', 'mcp.mjs'), what], { env })
+    let out = ''
+    p.stdout.on('data', (d) => { out += d })
+    p.once('close', (code) => res({ code, out }))
+  })
+  const { server, url } = await startDemoServer()
+  let child
+  try {
+    assert.match((await run('setup')).out, /No coding agent found/)
+    for (const d of ['.claude', '.codex', '.gemini/config', '.grok', '.cursor']) mkdirSync(path.join(home, d), { recursive: true })
+    writeFileSync(path.join(home, '.gemini', 'settings.json'), '{ // mine\n}')
+    const set = await run('setup')
+    for (const a of ['Claude Code', 'Codex', 'Antigravity', 'Grok Build', 'Grok Build app (Cursor)']) assert.ok(set.out.includes(`Added to ${a} (`), set.out)
+    assert.match(set.out, /Could not change Gemini CLI/)
+    assert.equal(set.code, 1)
+    assert.equal(readFileSync(path.join(home, '.gemini', 'settings.json'), 'utf8'), '{ // mine\n}', 'a file it cannot read stays as it was')
+
+    const files = ['.claude.json', '.gemini/config/mcp_config.json', '.cursor/mcp.json'].map((f) => JSON.parse(readFileSync(path.join(home, f), 'utf8')).mcpServers['touch-qa'])
+    for (const f of files) assert.deepEqual([f.command, f.args], [files[0].command, files[0].args])
+    for (const f of ['.codex', '.grok']) assert.ok(readFileSync(path.join(home, f, 'config.toml'), 'utf8').includes(JSON.stringify(files[0].args)))
+
+    // Start it the way an agent would, from a folder that is not a project. (Chrome itself needs the real home.)
+    const { TOUCH_QA_OUT: _, ...real } = process.env
+    child = spawn(files[0].command, files[0].args, { cwd: home, env: real, stdio: ['pipe', 'pipe', 'inherit'] })
+    let buf = ''
+    const answer = new Promise((res) => child.stdout.on('data', (d) => { buf += d; if (buf.endsWith('\n')) res(JSON.parse(buf)) }))
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'touch_check', arguments: { url, steps: ['tap Book the ferry'], sizes: ['iphone'] } } }) + '\n')
+    const { result } = await answer
+    assert.equal(result.isError, false, result.content[0].text)
+    assert.equal(result.content[1].type, 'image')
+    assert.equal(existsSync(path.join(home, '.touch-qa-out')), false, 'it should leave nothing in the folder it was started in')
+    child.stdin.end()
+    await new Promise((r) => child.once('exit', r))
+
+    assert.match((await run('remove')).out, /Removed from Claude Code/)
+    assert.deepEqual(JSON.parse(readFileSync(path.join(home, '.cursor', 'mcp.json'), 'utf8')).mcpServers, {})
+  } finally {
+    child?.kill()
+    server.close()
+    rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
   }
 })
 

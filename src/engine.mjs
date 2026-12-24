@@ -9,7 +9,8 @@ import { FIND, LOADING, LOOK, STATE } from './page.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 export const DEFAULT_URL = process.env.TOUCH_QA_URL ?? 'http://localhost:3000'
-export const OUT_ROOT = path.resolve(process.env.TOUCH_QA_OUT ?? path.join(process.cwd(), '.touch-qa-out'))
+export let OUT_ROOT = path.resolve(process.env.TOUCH_QA_OUT ?? path.join(process.cwd(), '.touch-qa-out'))
+export const useOut = (dir) => { OUT_ROOT = path.resolve(dir) }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 // Ease-out curve: finger starts moving immediately and decelerates cleanly into its stop.

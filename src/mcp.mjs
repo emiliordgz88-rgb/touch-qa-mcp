@@ -2,8 +2,21 @@
 // Zero-dependency stdio JSON-RPC MCP server for touch-qa-mcp.
 // Works with Claude Code, Codex, Antigravity, Cursor, and any MCP client speaking stdio JSON-RPC.
 
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { check } from './check.mjs'
-import { handle, closeAll, readImage } from './engine.mjs'
+import { handle, closeAll, readImage, useOut } from './engine.mjs'
+
+// "npx github:... setup" lands here too, because npx runs the command named like the package.
+if (['setup', 'remove'].includes(process.argv[2])) {
+  const { setup } = await import('./setup.mjs')
+  const r = setup({ remove: process.argv[2] === 'remove' })
+  console.log(r.text)
+  process.exit(r.ok ? 0 : 1)
+}
+
+// An agent may start this in any folder, and several may run at once: each gets its own temporary folder.
+if (!process.env.TOUCH_QA_OUT) useOut(path.join(tmpdir(), 'touch-qa-mcp', String(process.pid)))
 
 const S = (description) => ({ type: 'string', description })
 const N = (description) => ({ type: 'number', description })
